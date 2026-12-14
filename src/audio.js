@@ -73,6 +73,8 @@ export class AudioEngine {
     }else if(key==='boost'){
       play('noise',940,244,.64,.86)
       play('noise',6600,950,.5,.44)
+    }else if(key==='slide'){
+      play('noise',1850,380,.32,.48)
     }else if(key==='land'){
       play('sine',132,45,.215,.41)
       play('noise',1700,300,.205,.27)

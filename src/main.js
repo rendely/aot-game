@@ -6,12 +6,17 @@ import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
 const defaults={sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const fields=[
+  ['sensitivity','Mouse sensitivity',.25,2.5],['pull','Hook pull',0,1.8,.01],
+  ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
+  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
+]
 const settings={...defaults}
 try{
   const saved=JSON.parse(localStorage.getItem('updraft.v1'))
-  for(const key of Object.keys(defaults)){
+  for(const [key,,min,max] of [...fields,['sound']]){
     if(typeof saved?.[key]===typeof defaults[key]){
-      settings[key]=typeof defaults[key]==='number'?clamp(saved[key],.25,2.5):saved[key]
+      settings[key]=typeof defaults[key]==='number'?clamp(saved[key],min,max):saved[key]
     }
   }
 }catch{}
@@ -25,18 +30,14 @@ function soundIcon(){
 function options(){
   $('options').replaceChildren()
   soundIcon()
-  for(const [key,label,min,max] of [
-    ['sensitivity','Mouse sensitivity',.25,2.5],['pull','Hook pull',.4,1.8],
-    ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
-    ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
-  ]){
+  for(const [key,label,min,max,step=.05] of fields){
     const row=document.createElement('label')
     row.textContent=label
     const input=document.createElement('input')
-    if(min){
+    if(min!==undefined){
       row.className='range'
       const readout=document.createElement('output')
-      Object.assign(input,{type:'range',min,max,step:.05,value:settings[key]})
+      Object.assign(input,{type:'range',min,max,step,value:settings[key]})
       readout.textContent=settings[key].toFixed(2)+'×'
       input.oninput=()=>{
         settings[key]=Number(input.value)
@@ -58,7 +59,7 @@ function init(){
   const canvas=$('view')
   const game=stage(canvas)
   const sound=new AudioEngine(settings)
-  const flight=new Flight(game.world,settings,sound)
+  const flight=new Flight(game.world,settings,sound,game.cam.position)
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
   let dirty=true

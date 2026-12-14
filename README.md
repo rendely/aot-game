@@ -6,31 +6,33 @@ A desktop, third-person ODM movement prototype. The pilot, gear, buildings, sky 
 
 Open **index.html** directly in a desktop browser with WebGL 2. Click **Start flight** to capture the mouse. The complete game is embedded in that file and runs offline.
 
-From the starting roof, hold both mouse buttons and W to launch along the avenue. Release one hook and steer into a side street. Release both to coast. Aim up and use short bursts of Shift to regain height. Gas is unlimited.
+From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Aim with the mouse and tap Shift to boost. In the air, only hooks and jets provide thrust. WASD works on solid ground.
+
+Keep a grapple held when you reach its wall to brace against it. Release to drop, or release and jump away. If both hooks brace you on the same face, release both to leave. Fast landings on roofs and streets start a short slide. Friction brings you to a stop before running resumes.
 
 | Input | Action |
 | --- | --- |
 | Mouse | Look and aim |
 | Left mouse or Q | Hold left hook |
 | Right mouse or E | Hold right hook |
-| W / S | Accelerate / brake or back up |
-| A / D | Steer left / right |
-| Space | Jump from ground or wall, reel upward while attached |
-| Shift | Boost in the direction of the camera |
-| C | Dive |
+| WASD | Run on the ground or on rooftops |
+| Space | Jump from the ground or a wall |
+| Shift | Boost forward at 60° above horizontal, even when looking down |
+| C or Ctrl | Use downward jet thrust and suspend automatic reeling |
 | R | Reset to the starting roof |
 | Esc | Pause, release the cursor, and open the menu |
 | M / F | Toggle sound / fullscreen |
 
-White diamonds show available anchors. A gold diamond indicates a connected cable. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
+The left and right sights aim 8° outward on each side. Each grapple can reach 140 meters from the rig. White diamonds mark available anchors and gold diamonds mark connected cables. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
 
 ## Tuning
 
 Choose **Flight tuning** before starting or while paused. Settings persist locally when the browser permits storage.
 
-- **Aim assist** searches on each side of the reticle for a visible surface. Turn it off for direct aiming with the center dot.
-- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Turn it off to swing past an anchor manually. Obstructed, overextended and fully reeled cables still disconnect.
-- **Hook pull**, **boost thrust** and **gravity** are multipliers. Restore defaults returns them to 1.0.
+- **Aim assist** looks for a nearby visible surface on the same side if a sight misses. Turn it off to use only the exact point under each sight.
+- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Turn it off to swing past an anchor manually. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
+- **Hook pull** ranges from 0× to 1.80× in 0.01× steps. Lower values reduce reel speed, cable force and powered lift. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in.
+- **Boost thrust** and **gravity** are separate multipliers. Restore defaults returns all three multipliers to 1.0.
 - **Camera roll, speed zoom & trails** can be switched off together.
 
 ## Development

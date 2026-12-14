@@ -89,14 +89,14 @@ export class Instruments {
         }
         p.restore()
       }
-      if(f.boosting&&pilot.root.visible){
+      if((f.boosting||f.diving)&&pilot.root.visible){
         for(const port of pilot.ports){
           const pos=port.getWorldPosition(v())
-          pos.addScaledVector(f.forward,-.58)
-          const vel=f.velocity.clone().normalize().multiplyScalar(-7)
-          vel.x+=Math.random()*3-1.5
-          vel.y+=Math.random()*4-3
-          vel.z+=Math.random()*3-1.5
+          const thrust=f.diving?v(0,-1,0):f.boostDirection
+          pos.addScaledVector(thrust,-.35)
+          const vel=thrust.clone().multiplyScalar(-8)
+          vel.addScaledVector(f.right,(Math.random()-.5)*2)
+          vel.y+=Math.random()*2-1
           this.jets.push({pos,vel,age:0})
         }
       }
@@ -139,14 +139,25 @@ export class Instruments {
       if(active){p.fillStyle='#ffcc33';p.fillRect(-2,-2,4,4)}
       p.restore()
     }
-    p.save();p.translate(x,y)
-    for(let i=0;i<2;i++){
-      const a=(i===0?Math.PI:0)
-      p.beginPath();p.arc(0,0,10,a-.77,a+.77)
+    // Project the same two rays used for picking. Camera roll and speed
+    // zoom can change the screen positions without changing their spread.
+    for(const reel of f.hooks){
+      this.project(this.temp.copy(cam.position).add(reel.aim),cam,this.to)
+      const ready=reel.target&&!reel.blocked
+      const color=reel.active?'#ffcc33':ready?'#fff':'#ffffff96'
+      p.save()
+      p.translate(this.to.x,this.to.y)
+      p.scale(reel.side,1)
+      p.beginPath()
+      p.arc(0,0,11,-.88,.88)
+      p.moveTo(-11*Math.cos(.46),11*Math.sin(.46))
+      p.arc(0,0,11,Math.PI-.46,Math.PI+.46)
       p.lineWidth=4;p.strokeStyle='#101c32a6';p.stroke()
-      p.lineWidth=2;p.strokeStyle=f.hooks[i].active?'#ffc939':(f.hooks[i].target?'#fff':'#ffffff68');p.stroke()
+      p.lineWidth=2;p.strokeStyle=color;p.stroke()
+      p.beginPath();p.arc(0,0,1.8,0,Math.PI*2)
+      p.lineWidth=2;p.strokeStyle='#101c3287';p.stroke()
+      p.fillStyle=color;p.fill()
+      p.restore()
     }
-    p.beginPath();p.arc(0,0,2.15,0,Math.PI*2);p.lineWidth=2.1;p.strokeStyle='#101c3287';p.stroke();p.fillStyle='white';p.fill()
-    p.restore()
   }
 }

@@ -90,6 +90,8 @@ export class Pilot {
   ribbons=[]
   speed=0
   flight=0
+  slide=0
+  grip=0
   yaw=0
   constructor(scene){
     this.root=joint(scene)
@@ -172,15 +174,18 @@ export class Pilot {
   update(f,t,dt,intro){
     const sp=f.velocity.length(), feet=f.pos
     this.root.position.copy(feet)
-    const facing=sp>3?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
+    const wall=f.wallHook
+    const facing=wall?Math.atan2(wall.normal.x,wall.normal.z):sp>3?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
     this.yaw=intro?.52:turn(this.yaw,facing,11,dt)
     this.root.rotation.y=this.yaw
     this.flight=damp(this.flight,f.grounded?0:1,11,dt)
     this.speed=damp(this.speed,sp,9,dt)
-    const fly=this.flight,run=clamp(this.speed/8)*(1-fly)
+    const slide=this.slide=damp(this.slide,f.slideBrake?1:0,22,dt)
+    const grip=this.grip=damp(this.grip,wall?1:0,22,dt)
+    const fly=this.flight*(1-grip)*(1-slide),run=clamp(this.speed/8)*(1-this.flight)*(1-slide)
     const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018,.12,1.31)
-    this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18
-    this.hips.rotation.set(-lean*.71,0,-f.bank*fly*.55)
+    this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
+    this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
     this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34
     this.head.rotation.x=.06+lean*.46-f.pitch*.35
     this.head.rotation.y=intro?-.21+.084*Math.sin(.82*t):clamp(Math.sin(f.yaw-this.yaw),-.7,.7)
@@ -188,12 +193,14 @@ export class Pilot {
       const stride=Math.sin(f.runCycle)*s
       hip.rotation.set(.11+.12*s+run*.78*stride+fly*(.38*s-.05),-.08*s,s*(.151+.062*fly))
       knee.rotation.x=-.173+run*Math.min(0,stride)*.86-fly*(.79-.162*s)-f.landing*.38
+      hip.rotation.x+=slide*(s>0?.6:1.15)+grip*(.82+.06*s)
+      knee.rotation.x-=slide*(s>0?.18:1.58)+grip*(1.05+.24*s)
     }
     for(const {shoulder,elbow,s} of this.arms){
       const aim=f.hooks[s===1?1:0].active
       shoulder.rotation.z=damp(shoulder.rotation.z,s*(.299+fly*(aim?.55:.36)),11,dt)
-      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4),12,dt)
-      elbow.rotation.x=.513+run*.55+fly*.148
+      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84,12,dt)
+      elbow.rotation.x=.513+run*.55+fly*.148+grip*.77
     }
     for(const ribbon of this.ribbons)ribbon(t,fly,this.speed)
     const floor=f.world.floor(feet)

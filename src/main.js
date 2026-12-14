@@ -1,14 +1,15 @@
 import {routes} from './city.js'
 import {stage} from './stage.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE} from './flight.js'
-import {JUMP_BUFFER,DEFAULT_JUMP_BIAS} from './jump.js'
+import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1,pull:1,grappleRange:DEFAULT_GRAPPLE_RANGE,
-  boost:1,jumpBias:DEFAULT_JUMP_BIAS,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+  boost:1,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
+  gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -16,8 +17,8 @@ const curveHints={
 }
 const fields=[
   ['pull','Hook pull',0,4,.01],['grappleRange','Max grapple range',20,300,5],
-  ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['gravity','Gravity',.4,1.6],
-  ['sensitivity','Mouse sensitivity',.25,2.5],
+  ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
+  ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
@@ -60,6 +61,7 @@ function options(){
       const update=()=>{
         const value=settings[key]
         if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
+        else if(key==='wallRebound')readout.textContent=value+'%'
         else if(key==='grappleRange')readout.textContent=value+' m'
         else readout.textContent=value.toFixed(2)+'×'
         input.setAttribute('aria-valuetext',readout.textContent)
@@ -80,10 +82,11 @@ function options(){
       input.onchange=()=>{settings[key]=input.checked;save()}
     }
     row.append(input)
-    if(key==='jumpBias'){
+    if(key==='jumpBias'||key==='wallRebound'){
       const hint=document.createElement('span')
       hint.className='jumpHint'
-      hint.textContent='Hold WASD to aim the jump. Space alone adds only height.'
+      hint.textContent=key==='jumpBias'?'Hold WASD to aim the jump. Tap Space alone for height.'
+        :'Lower for more lift. At 100%, you bounce back at full impact speed.'
       row.append(hint)
     }
     $('options').append(row)

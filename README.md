@@ -10,7 +10,7 @@ From the starting roof, hold both mouse buttons to launch along the avenue. Rele
 
 Tap **Space** on a street, roof or wall to launch. Space alone adds lift and keeps your horizontal momentum. A standing jump rises about 20 meters at default gravity. Hold **WASD** at takeoff to add a push in that direction with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
 
-A wall kick keeps your motion along the face and redirects inward speed away from it. Hold a grapple at its endpoint to brace. Release to drop, or tap Space to kick off even with both buttons down. Release and press the detached hooks again to fire. You can also kick off an unhooked wall while sliding down it.
+A wall kick keeps your speed along the wall and redirects some of the impact into your jump. When facing the wall, tap **Space** to climb, hold **A** or **D** to jump along it, or hold **S** to kick backward. Hold a grapple at its endpoint to brace. Release to drop, or tap Space to kick off even with both buttons down. Release and press the detached hooks again to fire. You can also kick off an unhooked wall while sliding down it.
 
 | Input | Action |
 | --- | --- |
@@ -59,6 +59,7 @@ Each hook starts its own curve when it connects, including after an automatic tr
 - **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
 - **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults resets the range to 140 m and the pull, boost and gravity multipliers to 1.00×.
 - **Jump bias** sets the ratio of horizontal push to upward lift when you hold WASD. The default is 70% direction and 30% up. Move left for height or right for a flatter, faster launch, from 0% to 90% direction. Try 50% to cross a wide gap between level roofs. The new push adds to your existing motion, so jumping against your travel slows you down. Wall kicks always push clear of the wall.
+- **Wall rebound** controls how much of your speed into the wall comes back outward. At the default 15%, a head-on approach at 40 m/s gives you 6 m/s outward and about 41 m/s upward with Space alone. At 0% you get just enough push to clear the wall. At 100% you get the original full bounce. Flow and Classic share this setting.
 - **Camera roll, speed zoom & trails** also controls Flow's look-ahead, swing framing and boost camera lag. The mouse controls aim throughout.
 
 ## Development

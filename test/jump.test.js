@@ -65,7 +65,7 @@ for(const flow of [true,false]){
   })
 }
 
-test('a bare wall reverses the impact and keeps lateral motion on all four faces',()=>{
+test('a buffered jump on any bare wall keeps lateral speed and redirects impact into lift',()=>{
   for(const n of [v(1,0,0),v(-1,0,0),v(0,0,1),v(0,0,-1)]){
     const f=pilot()
     f.world.add(-n.x*12,-n.z*12,20,20,60)
@@ -73,14 +73,15 @@ test('a bare wall reverses the impact and keeps lateral motion on all four faces
     approach(f,14,n.clone().multiplyScalar(-36).addScaledVector(along,22))
     jump(f)
     steps(f,7)
-    assert.ok(f.velocity.dot(n)>35&&f.velocity.dot(along)>21&&f.velocity.y>32)
+    assert.ok(f.velocity.dot(n)>5&&f.velocity.dot(n)<6)
+    assert.ok(f.velocity.dot(along)>21&&f.velocity.y>38)
     assert.equal(f.events.filter(e=>e==='jump').length,1)
   }
 })
 
-function pin(count){
-  const f=pilot(),wall=f.world.add(0,-15,30,10,60)
-  approach(f,18,v(18,-2,-41))
+function pin(count,velocity=v(18,-2,-41),flow=true){
+  const f=pilot(flow),wall=f.world.add(0,-15,30,10,60)
+  approach(f,18,velocity)
   f.pos.z=-9
   f.basis()
   for(let i=0;i<count;i++){
@@ -101,23 +102,69 @@ test('Space kicks free of one or two held hooks, which stay detached until re-pr
     const f=pin(count)
     steps(f,10)
     jump(f)
-    assert.ok(!f.wallHook&&f.velocity.y>33&&f.velocity.z>40&&f.velocity.x>17)
+    assert.ok(!f.wallHook&&f.velocity.y>40&&f.velocity.x>17)
+    assert.ok(f.velocity.z>6&&f.velocity.z<6.2)
     steps(f,14)
     assert.ok(f.hooks.slice(0,count).every(h=>h.blocked&&!h.active))
     f.keys.clear()
     steps(f)
     assert.ok(f.hooks.every(h=>!h.blocked))
+    // A soft kick stays inside minimum hook range at eye level.
+    // Aim up the wall to catch a fresh anchor above the pilot.
+    f.pitch=1.2
     f.keys.add('Mouse0')
     steps(f)
     assert.ok(f.hooks[0].active)
+    assert.ok(f.hooks[0].point.y>f.origin.y+2.5)
   }
 })
+
+for(const flow of [true,false]){
+  const model=flow?'Flow':'Classic'
+  test(model+' wall rebound trades reflection for lift and keeps sliding speed',()=>{
+    for(const [rebound,out,up] of [[0,4,41.2],[15,6,40.8],[50,20,38],[100,40,34]]){
+      const f=pin(1,v(-18,-2,-40),flow)
+      f.settings.wallRebound=rebound
+      f.jump=JUMP_BUFFER
+      assert.ok(f.leap.takeOff(f))
+      assert.ok(f.velocity.distanceTo(v(-18,up,out))<1e-8)
+    }
+  })
+  test(model+' a head-on catch climbs by default and kicks back on deliberate input',()=>{
+    for(const key of [null,'KeyW','KeyS','KeyA','KeyD']){
+      const f=pin(2,v(0,0,-40),flow)
+      if(key)f.keys.add(key)
+      jump(f)
+      const {x,y,z}=f.velocity
+      if(key==='KeyS')assert.ok(z>40&&y>15)
+      else assert.ok(z>5.9&&z<=6)
+      if(key==='KeyA')assert.ok(x< -36)
+      if(key==='KeyD')assert.ok(x>36)
+      if(!key||key==='KeyW')assert.ok(y>40&&x===0)
+    }
+  })
+  test(model+' a glancing catch clears the wall without losing speed along it',()=>{
+    const f=pin(1,v(46,0,-3),flow)
+    jump(f)
+    assert.ok(f.velocity.x>45&&f.velocity.z>5&&f.velocity.z<6)
+    steps(f,12)
+    assert.ok(f.pos.z> -9&&!f.nearWall&&!f.wallHook)
+  })
+  test(model+' a quick kick preserves an upward climb until the brace settles',()=>{
+    for(const wait of [0,40]){
+      const f=pin(1,v(0,50,-15),flow)
+      steps(f,wait)
+      jump(f)
+      assert.ok(Math.abs(f.velocity.y-(wait?34:50))<.5)
+    }
+  })
+}
 
 test('waiting on a wall gives a fresh kick without reviving a past impact',()=>{
   const f=pin(2)
   steps(f,180)
   jump(f)
-  assert.ok(f.velocity.y>33&&f.velocity.z>12&&f.velocity.z<14)
+  assert.ok(f.velocity.y>33&&f.velocity.y<34&&f.velocity.z>5&&f.velocity.z<6)
   assert.equal(f.velocity.x,0)
 })
 
@@ -128,7 +175,7 @@ test('Space still works while sliding down a bare wall after the impact window',
   steps(f,64)
   assert.ok(f.velocity.y<0&&f.leap.carry===0&&!f.grounded)
   jump(f)
-  assert.ok(f.velocity.z>12&&f.velocity.z<14&&f.velocity.y>33)
+  assert.ok(f.velocity.z>5&&f.velocity.z<6&&f.velocity.y>33)
 })
 
 test('after braking to a full stop there is no stored speed to recover',()=>{
@@ -230,9 +277,9 @@ test('wall kicks allow lateral input and reject a push back into the face',()=>{
     steps(f,60)
     f.keys.add(key)
     jump(f)
-    assert.ok(!f.wallHook&&f.velocity.z>12&&f.velocity.y>13)
+    assert.ok(!f.wallHook&&f.velocity.z>5&&f.velocity.y>13)
     if(key==='KeyW')assert.ok(f.velocity.y>33)
     if(key==='KeyD')assert.ok(f.velocity.x>30)
-    if(key==='KeyS')assert.ok(f.velocity.z>43)
+    if(key==='KeyS')assert.ok(f.velocity.z>36)
   }
 })

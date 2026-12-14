@@ -1,9 +1,11 @@
-import {clamp,v} from './math.js'
+import {clamp,lerp,v} from './math.js'
 
-const LEAP=32, WALL_LEAP=34, PUSH_OFF=13
+const LEAP=32, WALL_LEAP=34, CLEARANCE=4, FULL_KICK=13
+const REDIRECT=.2, MAX_REDIRECT=9
 const CARRY=.28, FADE=.12
 export const JUMP_BUFFER=.18
 export const DEFAULT_JUMP_BIAS=70
+export const DEFAULT_WALL_REBOUND=15
 
 // Save velocity before the slide brake or wall brace takes it away. A prompt
 // jump gets the whole approach, then the bonus fades as the pilot settles.
@@ -53,12 +55,21 @@ export class SurfaceJump {
       u.z=incoming.z*carry
     }
     const direction=f.moveDirection()
+    let strength=wall?WALL_LEAP:LEAP
     if(wall){
-      // Reflect only the inward component. Preserve the tangent so a graze
-      // launches along the street and a head-on catch rebounds away.
-      const n=this.normal, into=u.dot(n)
-      u.addScaledVector(n,Math.max(PUSH_OFF,Math.abs(into))-into)
-      // Don't let steering back into the wall cancel the rebound.
+      // Leave travel along the face intact. Even at zero rebound the
+      // pilot needs a little clearance to avoid catching the same wall.
+      const n=this.normal, normalSpeed=u.dot(n)
+      const rebound=(f.settings.wallRebound??DEFAULT_WALL_REBOUND)/100
+      const impact=Math.max(0,-normalSpeed)
+      const kick=Math.max(lerp(CLEARANCE,FULL_KICK,rebound),impact*rebound)
+      u.addScaledVector(n,Math.max(0,kick-normalSpeed))
+      // Bracing zeroes vertical speed too. Keep a fast climb through a
+      // prompt kick, but never restore a fall or a settled brace.
+      if(f.wallHook)u.y=Math.max(u.y,incoming.y*carry)
+      // Redirect some absorbed speed into lift or the aimed jump. At
+      // full rebound the entire impact already went into the kick.
+      strength+=Math.min(MAX_REDIRECT,Math.max(0,impact-kick)*REDIRECT)
       direction.addScaledVector(n,-Math.min(0,direction.dot(n)))
       for(const h of f.hooks){
         if(!h.active||(!h.pinned&&h.object!==this.wall))continue
@@ -69,7 +80,7 @@ export class SurfaceJump {
     // Split only the new impulse. Normalizing keeps its strength constant
     // across ratios and makes a neutral jump entirely vertical.
     const bias=f.settings.jumpBias??DEFAULT_JUMP_BIAS
-    direction.multiplyScalar(bias).setY(100-bias).setLength(wall?WALL_LEAP:LEAP)
+    direction.multiplyScalar(bias).setY(100-bias).setLength(strength)
     u.x+=direction.x
     u.z+=direction.z
     u.y=Math.max(u.y,direction.y)

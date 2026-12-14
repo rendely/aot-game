@@ -46,7 +46,7 @@ export class AudioEngine {
     this.wind.frequency.setTargetAtTime(320+1030*x+(f.boosting?690:0),c.currentTime,.09)
     this.windGain.gain.setTargetAtTime(.042+.45*x*x+(f.boosting?.135:0),c.currentTime,.12)
   }
-  event(key,side=0){
+  event(key,side=0,power=1){
     const c=this.ctx
     if(!c||!this.settings.sound)return
     const play=(kind,a,b,duration,vol,delay=0)=>{
@@ -92,9 +92,11 @@ export class AudioEngine {
       play('sine',132,45,.215,.41)
       play('noise',1700,300,.205,.27)
     }else if(key==='jump'){
-      play('sine',164,46,.16,.37)
-      play('noise',540,3600,.32,.63)
-      play('noise',2700,740,.43,.31,.06)
+      play('sine',164,46,.16,.14+.23*power)
+      if(power>0){
+        play('noise',540,3600,.32,.63*power)
+        play('noise',2700,740,.43,.31*power,.06)
+      }
     }
   }
 }

@@ -156,20 +156,19 @@ export class Instruments {
     }
     for(let i=0;i<2;i++){
       const reel=f.hooks[i]
-      if(!reel.active&&(!reel.target||reel.blocked||!f.settings.markers)) continue
-      const active=reel.active
-      const end=active?reel.point:reel.preview
+      const visible=reel.active||reel.returning
+      if(!visible&&(!reel.target||reel.blocked||!f.settings.markers)) continue
+      const end=visible?reel.tip:reel.preview
       this.project(end,cam,this.to)
       const bx=this.to.x,by=this.to.y
-      if(active&&pilot.root.visible){
+      if(visible&&pilot.root.visible){
         const port=pilot.ports[i].getWorldPosition(this.temp)
         this.project(port,cam,this.from)
-        const u=clamp(reel.age/reel.travel)
         const ax=this.from.x,ay=this.from.y
-        const cx=lerp(ax,bx,u),cy=lerp(ay,by,u)
+        const bend=reel.caught?0:Math.min(24,Math.hypot(bx-ax,by-ay)*.15)
         p.beginPath()
         p.moveTo(ax,ay)
-        p.quadraticCurveTo((ax+cx)*.5+reel.side*(1-u)*64,(ay+cy)*.5+(1-u)*58+2,cx,cy)
+        p.quadraticCurveTo((ax+bx)*.5+reel.side*bend,(ay+by)*.5+bend+2,bx,by)
         p.lineWidth=2.9;p.strokeStyle='#122131e8';p.stroke()
         p.lineWidth=1;p.strokeStyle='#f1e6cb';p.stroke()
       }
@@ -177,17 +176,17 @@ export class Instruments {
       p.save();p.translate(bx,by);p.rotate(Math.PI*.25)
       p.lineWidth=3.7;p.strokeStyle='#07132794'
       p.strokeRect(-4,-4,8,8)
-      p.lineWidth=1.65;p.strokeStyle=active?'#ffcc33':'#fff'
+      p.lineWidth=1.65;p.strokeStyle=reel.caught?'#ffcc33':'#fff'
       p.strokeRect(-4,-4,8,8)
-      if(active){p.fillStyle='#ffcc33';p.fillRect(-2,-2,4,4)}
+      if(visible){p.fillStyle=p.strokeStyle;p.fillRect(-2,-2,4,4)}
       p.restore()
     }
     // Project the same two rays used for picking. Camera roll and speed
     // zoom can change the screen positions without changing their spread.
     for(const reel of f.hooks){
       this.project(this.temp.copy(cam.position).add(reel.aim),cam,this.to)
-      const ready=reel.target&&!reel.blocked
-      const color=reel.active?'#ffcc33':ready?'#fff':'#ffffff96'
+      const ready=reel.active||(!reel.returning&&reel.target&&!reel.blocked)
+      const color=reel.caught?'#ffcc33':ready?'#fff':'#ffffff96'
       p.save()
       p.translate(this.to.x,this.to.y)
       p.scale(reel.side,1)

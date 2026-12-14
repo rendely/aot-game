@@ -67,6 +67,9 @@ input{accent-color:var(--gold);cursor:pointer}
 input[type=range]{grid-column:1/-1;width:100%;margin:0}
 input[type=checkbox]{width:1.25em;height:1.25em}
 output{font-variant-numeric:tabular-nums;color:var(--gold)}
+.grappleAngle{position:relative;padding-left:2.5em}
+.grappleAngle::before,.grappleAngle::after{content:"";position:absolute;left:1em;bottom:.1em;width:2px;height:1.2em;background:currentColor;border-radius:1px;transform-origin:bottom;transform:rotate(var(--half-angle))}
+.grappleAngle::after{transform:rotate(calc(-1 * var(--half-angle)))}
 #speed{position:absolute;left:3vw;bottom:4.2vh;font-weight:800;text-transform:uppercase;font-style:italic;text-shadow:0 2px 6px #0017328f;line-height:1}
 #speed strong{font-size:2.45em;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
 #speed span{font-size:.75em;margin-left:.65em;letter-spacing:.075em}

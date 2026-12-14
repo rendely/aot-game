@@ -15,7 +15,7 @@ function rig(assist=false){
   return flight
 }
 
-test('sights stay 8 degrees either side of the view while aiming up or down',()=>{
+test('sights default to 8 degrees either side of the view while aiming up or down',()=>{
   const f=rig()
   for(const pitch of [-1.2,0,.8,1.2]){
     f.yaw=.85
@@ -27,6 +27,60 @@ test('sights stay 8 degrees either side of the view while aiming up or down',()=
       near(h.aim.dot(f.right),h.side*Math.sin(8*Math.PI/180))
     }
   }
+})
+
+test('the V angle is the full separation and stays centered at every pitch',()=>{
+  const f=rig()
+  f.yaw=-1.1
+  for(const degrees of [4,31,80]){
+    f.settings.grappleAngle=degrees
+    for(const pitch of [-1.24,0,1.23]){
+      f.pitch=pitch
+      f.basis()
+      const [left,right]=f.hooks
+      near(left.aim.angleTo(right.aim),degrees*Math.PI/180)
+      for(const h of f.hooks){
+        near(h.aim.length(),1)
+        near(h.aim.dot(f.right),h.side*Math.sin(degrees*Math.PI/360))
+      }
+    }
+  }
+})
+
+test('widening the V moves the next shot while a held anchor stays put',()=>{
+  for(const flow of [false,true]){
+    const f=rig()
+    f.settings.flow=flow
+    f.world.add(0,-61,150,2,60)
+    const [left,right]=f.hooks
+    f.keys.add('KeyQ')
+    f.cables(1/120,false)
+    const anchor=left.point.clone()
+    f.settings.grappleAngle=80
+    f.basis()
+    f.keys.add('KeyE')
+    f.cables(1/120,false)
+    assert.ok(left.active&&right.active)
+    near(left.point.distanceTo(anchor),0)
+    near(right.point.x,64.65*Math.tan(40*Math.PI/180))
+  }
+})
+
+test('assist follows a widened sight and never crosses center at the narrowest setting',()=>{
+  const f=rig(true)
+  const right=f.hooks[1]
+  const wall=f.world.add(50.35,-60,1,1,60)
+  f.acquire(right)
+  assert.equal(right.target,null)
+  f.settings.grappleAngle=80
+  f.basis()
+  f.acquire(right)
+  assert.equal(right.target,wall)
+  f.settings.grappleAngle=4
+  f.basis()
+  f.world.add(-.9,-60,.5,1,60)
+  f.acquire(right)
+  assert.equal(right.target,null)
 })
 
 for(const assist of [false,true]){
@@ -206,4 +260,94 @@ test('a fresh side hook stays attached while the pilot moves slightly away',()=>
   f.velocity.x=-6
   assert.equal(f.cables(1/120,false),1)
   assert.ok(h.active)
+})
+
+const dt=1/120
+for(const flow of [false,true]){
+  const model=flow?'Flow':'Classic'
+  test(model+' uses the selected speed in both directions, independent of pull and distance',()=>{
+    for(const [distance,grappleSpeed] of [[10,100],[120,80],[70,350],[250,1000]]){
+      for(const pull of [0,4]){
+        const f=rig()
+        Object.assign(f.settings,{flow,pull,grappleSpeed,grappleRange:300})
+        const h=f.hooks[1]
+        f.keys.add('KeyE')
+        h.preview.copy(f.origin).z-=distance
+        f.fire(h)
+        const ticks=Math.round(distance/grappleSpeed/dt)
+        near(h.travel,ticks*dt)
+        // Keep the rig stationary and measure the projectile at every step.
+        for(let i=1;i<=ticks;i++){
+          f.cables(dt,false)
+          near(h.tip.distanceTo(f.origin),i*grappleSpeed*dt)
+          assert.equal(h.caught,i===ticks)
+          if(i<ticks){
+            assert.equal(f.pull.length(),0)
+            assert.ok(f.grounded&&f.velocity.lengthSq()===0)
+          }
+        }
+        assert.equal(f.pull.length()>0,pull>0)
+        assert.equal(f.grounded,pull===0)
+        f.keys.clear()
+        for(let i=1;i<=ticks;i++){
+          f.cables(dt,false)
+          near(h.tip.distanceTo(f.origin),distance-i*grappleSpeed*dt)
+          assert.ok(!h.active&&!h.caught)
+          assert.equal(h.returning,i<ticks)
+          assert.equal(f.pull.length(),0)
+        }
+      }
+    }
+  })
+
+  test(model+' reverses a partial shot and queues a held re-press while the other reel fires',()=>{
+    const f=rig()
+    Object.assign(f.settings,{flow,grappleSpeed:120})
+    f.world.add(0,-81,100,2,70)
+    const [left,right]=f.hooks
+    f.keys.add('Mouse0')
+    for(let i=0;i<17;i++)f.cables(dt,false)
+    near(left.tip.distanceTo(f.origin),17)
+    f.keys.clear()
+    f.cables(dt,false)
+    near(left.tip.distanceTo(f.origin),16)
+    f.keys.add('Mouse0')
+    f.keys.add('Mouse2')
+    for(let i=1;i<=16;i++){
+      f.cables(dt,false)
+      assert.ok(!left.active&&right.active)
+      near(left.tip.distanceTo(f.origin),16-i)
+      near(right.tip.distanceTo(f.origin),i)
+      assert.ok(f.grounded&&f.pull.lengthSq()===0)
+    }
+    f.cables(dt,false)
+    assert.ok(left.active&&!left.caught)
+    near(left.tip.distanceTo(f.origin),1)
+    f.keys.clear()
+    f.cables(dt,false)
+    assert.ok(right.returning)
+    f.reset()
+    assert.ok(f.hooks.every(h=>!h.active&&!h.caught&&!h.returning))
+  })
+}
+
+test('a returning tip follows the moving pilot at the chosen world speed',()=>{
+  const f=rig()
+  f.settings.grappleSpeed=120
+  const h=f.hooks[0]
+  f.keys.add('KeyQ')
+  h.preview.copy(f.origin).z-=40
+  f.fire(h)
+  for(let i=0;i<40;i++)f.cables(dt,false)
+  f.keys.clear()
+  for(let i=0;i<60;i++){
+    f.pos.x+=.25
+    f.basis()
+    const old=h.tip.clone(),distance=old.distanceTo(f.origin)
+    f.cables(dt,false)
+    near(h.tip.distanceTo(old),Math.min(distance,1))
+    near(h.tip.distanceTo(f.origin),Math.max(0,distance-1))
+    if(!h.returning)break
+  }
+  assert.ok(!h.returning)
 })

@@ -1,7 +1,8 @@
 import {v,clamp,damp} from './math.js'
 import {roofAt} from './world.js'
 
-const connected=h=>h.active&&h.age>=h.travel&&!h.pinned
+const driven=h=>h.caught&&!h.pinned&&!h.swing
+const balancing=h=>h.held&&!h.swing&&!h.blocked&&(h.active||(h.returning&&h.last))
 const LEAD=.15
 
 // State for the Flow model. Simulation time only, so camera refresh and sound
@@ -11,7 +12,6 @@ export class Flow {
   projected=v()
   sample=v()
   path=v()
-  exit=v()
   nearby=[]
   constructor(){this.reset()}
   reset(){
@@ -20,7 +20,6 @@ export class Flow {
     this.turn=this.swapDelay=this.rewardDelay=this.nextCatch=0
     this.sideBefore=0
     this.paired=false
-    this.exit.set(0,0,0)
   }
   begin(f,dt){
     this.incoming.copy(f.velocity)
@@ -61,13 +60,16 @@ export class Flow {
   }
   handoff(f){
     const [a,b]=f.hooks, {velocity,forward,origin}=f
-    if(this.swapDelay>0||!connected(a)||!connected(b)||a.object===b.object)return
+    if(this.swapDelay>0||!driven(a)||!driven(b)||a.object===b.object)return
     if(a.dir.dot(f.right)>=0||b.dir.dot(f.right)<=0)return
     const speed=velocity.dot(forward)
     if(speed<18||speed<velocity.length()*.78)return
     const h=a.point.dot(forward)<b.point.dot(forward)?a:b
     const delta=this.sample.subVectors(h.point,origin)
-    if(delta.dot(forward)>speed*LEAD)return
+    // Start the transfer earlier for slower hooks so the other reel can
+    // carry the pilot through the return trip and the next launch.
+    const lead=clamp(f.grappleRange/f.grappleSpeed,LEAD,.45)
+    if(delta.dot(forward)>speed*lead||f.approachingRoof(h))return
     const t=Math.max(0,delta.dot(velocity)/velocity.lengthSq())
     // A deliberate approach to a wall must still end in a brace.
     if(delta.addScaledVector(velocity,-t).lengthSq()<3.5**2)return
@@ -77,8 +79,7 @@ export class Flow {
     f.detach(h,true)
     h.target=next
     h.cooldown=0
-    f.fire(h)
-    this.swapDelay=h.travel
+    this.swapDelay=LEAD
     if(this.chainTime>.22){
       this.earn(.075)
       this.chainTime=0
@@ -86,11 +87,11 @@ export class Flow {
   }
   prepare(f){
     const [a,b]=f.hooks
-    this.paired=a.held&&b.held&&a.active&&b.active&&a.object!==b.object&&
+    this.paired=balancing(a)&&balancing(b)&&a.object!==b.object&&
       a.dir.dot(f.right)<0&&b.dir.dot(f.right)>0
     this.sideBefore=f.velocity.dot(f.right)
     this.high=-Infinity
-    for(const h of f.hooks)if(connected(h))this.high=Math.max(this.high,h.point.y)
+    for(const h of f.hooks)if(driven(h))this.high=Math.max(this.high,h.point.y)
   }
   redirect(f,dt,diving,strongest){
     const {velocity:u,right}=f
@@ -99,15 +100,16 @@ export class Flow {
       // Only balance opposing reels. Releasing either button restores the
       // remaining reel's full steering authority on that same physics step.
       const lateral=u.dot(right)
-      const balance=clamp(1-Math.abs(this.sideBefore)/Math.max(12,speed*.6))
-      // With staggered catches a fresh burst can overpower the older line.
-      // Keep the same lateral steering budget above normal motor strength.
-      const damping=1-.2/Math.max(1,strongest)
+      const balance=clamp(1-(this.sideBefore/Math.max(12,speed*.6))**2)
+      // Limit drift while one hook is travelling. Stronger motors share
+      // the same lateral steering budget during a staggered catch.
+      const steering=f.hooks.every(driven) ? .2 : .04
+      const damping=1-steering/Math.max(1,strongest)
       u.addScaledVector(right,-(lateral-this.sideBefore)*damping*balance)
     }else if(!diving&&speed>8){
       // Catch a plunge on a high cable. Rotate existing velocity toward the
       // rising tangent, retaining its magnitude instead of deleting fall speed.
-      const line=f.hooks.find(connected)
+      const line=f.hooks.find(driven)
       const radial=u.dot(line.dir)
       if(line.dir.y>.12&&radial<0&&u.y<0){
         const tangent=this.sample.copy(u).addScaledVector(line.dir,-radial)
@@ -124,7 +126,7 @@ export class Flow {
     if(this.paired)return Math.max(0,base-12-3*over-.6*Math.max(0,f.velocity.y))
     // A side swing falls into its trough. The rising part comes from cable
     // tension. A straight approach to a face can still reel to its endpoint.
-    const h=f.hooks.find(connected)
+    const h=f.hooks.find(driven)
     const alignment=clamp(h.dir.dot(f.velocity)/Math.max(1,f.velocity.length()))
     const side=clamp((1-alignment)*2.3)
     return (base-12*over)*(1-.85*side)*clamp(1-h.dir.y*.95,.32,1)
@@ -132,10 +134,9 @@ export class Flow {
   release(f){
     const speed=f.velocity.length()
     if(speed<13||f.grounded)return
-    this.exit.copy(f.velocity).normalize()
     this.releaseTime=.18
     this.nextCatch=.72
-    if(speed>31&&Math.abs(this.exit.y)<.24&&this.cleanTime>.28&&this.rewardDelay<=0){
+    if(speed>31&&Math.abs(f.velocity.y)<.24*speed&&this.cleanTime>.28&&this.rewardDelay<=0){
       this.earn(.19)
       this.rewardDelay=.48
     }
@@ -152,14 +153,8 @@ export class Flow {
   jet(f,boost,hooked){
     if(!boost)return 1
     if(!f.boosting)this.boostKick=1
-    if(hooked&&f.velocity.lengthSq()>25){
-      // Follow the moving tangent, with a small upward and aiming component.
-      f.boostDirection.lerp(this.sample.copy(f.velocity).normalize(),.82).normalize()
-    }else if(!hooked&&!f.grounded&&this.releaseTime>0){
-      f.boostDirection.lerp(this.exit,clamp(this.releaseTime/.075)).normalize()
-      return 1.42
-    }
-    return 1
+    // A timed release changes burst strength only. Flight owns the jet angle.
+    return !hooked&&!f.grounded&&this.releaseTime>0?1.42:1
   }
   earn(amount){this.reward=clamp(this.reward+amount)}
   impact(){
@@ -192,7 +187,7 @@ export class Flow {
     const nearby=f.world.around(p.x,p.z,range+1,this.nearby)
     let first=.17,angle=0
     for(const b of nearby){
-      if(f.hooks.some(h=>h.active&&h.object===b))continue
+      if(f.hooks.some(h=>h.caught&&h.object===b))continue
       for(const xFace of [true,false]){
         const across=xFace?u.x:u.z
         if(Math.abs(across)<1)continue

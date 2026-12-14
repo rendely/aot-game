@@ -1,6 +1,7 @@
 import {clamp,lerp,v} from './math.js'
 
 const LEAP=32, WALL_LEAP=34, CLEARANCE=4, FULL_KICK=13
+const HOP=8.5, STEP_SPEED=3.5, RUN_START=7, FULL_SPEED=16
 const REDIRECT=.2, MAX_REDIRECT=9
 const CARRY=.28, FADE=.12
 export const JUMP_BUFFER=.18
@@ -71,26 +72,40 @@ export class SurfaceJump {
       // full rebound the entire impact already went into the kick.
       strength+=Math.min(MAX_REDIRECT,Math.max(0,impact-kick)*REDIRECT)
       direction.addScaledVector(n,-Math.min(0,direction.dot(n)))
-      for(const h of f.hooks){
-        if(!h.active||(!h.pinned&&h.object!==this.wall))continue
-        f.detach(h)
-        h.blocked=h.held
-      }
     }
-    // Split only the new impulse. Normalizing keeps its strength constant
-    // across ratios and makes a neutral jump entirely vertical.
+    // A jump frees the braced surface, including any second line still
+    // travelling to it. Held reels must be pressed again to reconnect.
+    const surface=wall?this.wall:f.roofHook?.object
+    if(surface)for(const h of f.hooks){
+      if(!h.active||(!h.pinned&&h.object!==surface))continue
+      f.detach(h)
+      h.blocked=h.held
+    }
+    // Only horizontal travel earns a power jump. Count a recent slide's
+    // restored speed, but never the fall or the push from this jump.
+    const speed=Math.hypot(u.x,u.z)
+    const t=clamp((speed-RUN_START)/(FULL_SPEED-RUN_START))
+    const power=wall?1:t*t*(3-2*t)
     const bias=f.settings.jumpBias??DEFAULT_JUMP_BIAS
     direction.multiplyScalar(bias).setY(100-bias).setLength(strength)
+    if(!wall){
+      // Give simultaneous WASD + Space a small step from rest. It can't
+      // stack past walking speed, even with repeated buffered taps.
+      const step=Math.max(0,STEP_SPEED-speed)/LEAP
+      direction.x*=power+step
+      direction.z*=power+step
+      direction.y=lerp(HOP,direction.y,power)
+    }
     u.x+=direction.x
     u.z+=direction.z
     u.y=Math.max(u.y,direction.y)
     this.rise=direction.y
-    this.pulse=1
+    this.pulse=power
     this.wall=null
     this.carry=0
     f.coyote=f.jump=f.nearWall=f.slideBrake=f.landing=0
     f.grounded=false
-    f.sound.event('jump')
+    f.sound.event('jump',0,power)
     return true
   }
 }

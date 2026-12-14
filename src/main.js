@@ -1,6 +1,6 @@
 import {routes} from './city.js'
 import {stage} from './stage.js'
-import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE} from './flight.js'
+import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED} from './flight.js'
 import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
 import {AudioEngine} from './audio.js'
@@ -8,7 +8,7 @@ import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1,pull:1,grappleRange:DEFAULT_GRAPPLE_RANGE,
-  boost:1,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
+  grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:1,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
   gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
@@ -16,7 +16,9 @@ const curveHints={
   ramp:'Ease into the swing, reaching full pull in 0.2 s.'
 }
 const fields=[
-  ['pull','Hook pull',0,4,.01],['grappleRange','Max grapple range',20,300,5],
+  ['pull','Hook pull',0,4,.01],['grappleSpeed','Grapple speed',80,1000,10],
+  ['grappleRange','Max grapple range',20,300,5],
+  ['grappleAngle','Grapple V angle',4,80,1],
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
@@ -62,7 +64,13 @@ function options(){
         const value=settings[key]
         if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
         else if(key==='wallRebound')readout.textContent=value+'%'
+        else if(key==='grappleSpeed')readout.textContent=value+' m/s'
         else if(key==='grappleRange')readout.textContent=value+' m'
+        else if(key==='grappleAngle'){
+          readout.className='grappleAngle'
+          readout.style.setProperty('--half-angle',value/2+'deg')
+          readout.textContent=value+'° · '+value/2+'° per side'
+        }
         else readout.textContent=value.toFixed(2)+'×'
         input.setAttribute('aria-valuetext',readout.textContent)
       }
@@ -82,10 +90,11 @@ function options(){
       input.onchange=()=>{settings[key]=input.checked;save()}
     }
     row.append(input)
-    if(key==='jumpBias'||key==='wallRebound'){
+    if(key==='jumpBias'||key==='wallRebound'||key==='grappleSpeed'){
       const hint=document.createElement('span')
       hint.className='jumpHint'
-      hint.textContent=key==='jumpBias'?'Hold WASD to aim the jump. Tap Space alone for height.'
+      hint.textContent=key==='grappleSpeed'?'Sets launch and return speed. Hook pull starts on contact.'
+        :key==='jumpBias'?'At speed, hold WASD to aim or tap Space alone for height.'
         :'Lower for more lift. At 100%, you bounce back at full impact speed.'
       row.append(hint)
     }
@@ -124,7 +133,6 @@ function init(){
     $('districtName').textContent=settings.heights?'Kestrel Heights':'Kestrel District'
     $('mode').textContent=settings.flow?'Flow':'Classic'
     $('routeKeys').hidden=!settings.heights
-    $('boostHelp').textContent=settings.flow?'Boost along swing or 60° free':'Boost 60° upward'
   }
   function setModel(enabled){
     settings.flow=enabled

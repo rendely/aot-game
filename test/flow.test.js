@@ -80,7 +80,7 @@ test('Flow keeps direct sight hits exact and holds a shared wall until both hook
   assert.ok(!f.wallHook&&f.velocity.y<0)
 })
 
-test('release phase trades exit speed for height and gives a brief aligned jet impulse',()=>{
+test('release phase trades exit speed for height and awards a stronger upward burst',()=>{
   function swing(steps){
     const f=rig()
     f.velocity.set(0,-22,-38)
@@ -94,25 +94,33 @@ test('release phase trades exit speed for height and gives a brief aligned jet i
   assert.ok(Math.abs(low.velocity.y)<10&&rise.velocity.y>32)
   assert.ok(Math.hypot(low.velocity.x,low.velocity.z)>Math.hypot(rise.velocity.x,rise.velocity.z))
   assert.ok(low.flow.reward>.2)
-  const exit=low.velocity.clone().normalize()
+  const ordinary=swing(47)
+  ordinary.flow.releaseTime=0
+  ordinary.keys.add('ShiftLeft')
+  ordinary.step(dt)
   low.keys.add('ShiftLeft')
   low.step(dt)
-  assert.ok(low.boostDirection.dot(exit)>.999)
+  assert.ok(low.velocity.y>ordinary.velocity.y+2)
+  assert.ok(Math.abs(low.boostDirection.y-Math.sin(Math.PI/3))<1e-9)
   assert.ok(low.flow.boostKick>0)
   run(low,24)
   assert.ok(Math.abs(low.boostDirection.y-Math.sin(Math.PI/3))<1e-9)
 })
 
-test('boost during a swing follows travel and winds a turning line faster',()=>{
+test('boost stays 60° above horizontal during a sideways dive and stops winding the line',()=>{
   const f=rig()
-  f.velocity.set(34,0,-21)
+  f.velocity.set(34,-18,-21)
+  f.pitch=-1.1
   const h=line(f,1,v(0,15,-50))
   h.age+=.3
-  const before=h.length,dir=f.velocity.clone().normalize()
+  const before=h.length
   f.keys.add('ShiftLeft')
   f.step(dt)
-  assert.ok(f.boostDirection.dot(dir)>.93)
-  assert.ok(before-h.length>31*dt)
+  assert.ok(Math.abs(f.boostDirection.y-Math.sin(Math.PI/3))<1e-9)
+  assert.ok(Math.abs(f.boostDirection.dot(f.forward)-.5)<1e-9)
+  assert.ok(f.velocity.y> -13)
+  assert.equal(h.length,before)
+  assert.equal(f.pull.length(),0)
 })
 
 test('Flow free flight ignores WASD, keeps 60° gas and preserves fast landing slides',()=>{
@@ -204,7 +212,7 @@ test('auto-chain off preserves the original anchors until physical detachment',(
 function replay(world,start,pitch,flow=true,steps=600,tuning={}){
   const cam=new ChaseCamera(),pilot={root:{},shadow:{}}
   cam.camera.aspect=16/9
-  let shots=0,braced=false,landed=false,peak=0,drift=0
+  let shots=0,braced=false,launched=false,landed=false,peak=0,drift=0
   const f=new Flight(world,{...options,flow,...tuning},{event:key=>{if(key==='hook')shots++}},cam.camera.position)
   f.reset(start);f.pitch=pitch;f.basis()
   cam.update(f,pilot,1,false)
@@ -213,11 +221,12 @@ function replay(world,start,pitch,flow=true,steps=600,tuning={}){
     f.step(dt)
     if(i%2)cam.update(f,pilot,2*dt,false)
     braced||=!!f.wallHook
-    landed||=f.grounded
+    launched||=!f.grounded
+    landed||=launched&&f.grounded
     peak=Math.max(peak,f.pos.y)
     drift=Math.max(drift,Math.abs(f.pos.x-start.x))
   }
-  return {distance:start.z-f.pos.z,shots,braced,landed,peak,drift}
+  return {distance:start.z-f.pos.z,shots,braced,landed,launched,peak,drift}
 }
 
 for(const heights of [false,true]){
@@ -232,7 +241,7 @@ for(const heights of [false,true]){
       t.diagnostic((flow?'Flow':'Classic')+' | wall holds '+braces+'/21 | median distance '+median('distance').toFixed(1)+' m | median peak drift '+median('drift').toFixed(1)+' m | median peak altitude '+median('peak').toFixed(1)+' m')
       if(flow){
         assert.equal(braces,0)
-        assert.ok(results.every(r=>r.shots>3&&!r.landed&&r.distance>200))
+        assert.ok(results.every(r=>r.shots>3&&r.launched&&!r.landed&&r.distance>200))
         assert.ok(median('drift')<5&&median('peak')<36)
       }
     }

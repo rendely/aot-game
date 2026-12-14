@@ -6,9 +6,15 @@ A desktop, third-person ODM movement prototype. The pilot, gear, buildings, sky 
 
 Open **index.html** directly in a desktop browser with WebGL 2. Click **Start flight** to capture the mouse. The complete game is embedded in that file and runs offline.
 
-From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Aim with the mouse and tap Shift to boost. In the air, only hooks and jets provide thrust. WASD works on solid ground.
+From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Tap **Shift** to boost 60° above horizontal in the direction you face. Looking down, diving, swinging or releasing a hook never changes that angle. Your existing momentum still affects your path. In the air, only hooks and jets provide thrust. WASD works on solid ground.
 
-Tap **Space** on a street, roof or wall to launch. Space alone adds lift and keeps your horizontal momentum. A standing jump rises about 20 meters at default gravity. Hold **WASD** at takeoff to add a push in that direction with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
+Tap **Shift** while grappling to switch each held hook to a swing. The cable stops reeling, goes slack as you move closer and catches you at full extension. Letting go of Shift cuts the jet but keeps the swing. Release and fire a hook again without Shift to restore its pull. Each hook works independently in both movement models.
+
+Tap **Space** on a street or roof for a short jump. At default gravity, a standing jump rises about 1.45 meters. Press **WASD** and Space together from rest to take a small step into the jump. Above 7 m/s of horizontal speed, the jump gets progressively stronger, reaching full power at 16 m/s. Falling straight down adds no power.
+
+At speed, Space alone keeps your horizontal momentum and adds lift. Hold **WASD** at takeoff for a directional push with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
+
+Hold a grapple through touchdown on a flat or sloped roof to stop where you land. Release the last hook on that roof to run, or tap **Space** to jump off. Hold **Space** as you approach to jump on contact and carry your momentum. Release the grapple before landing for a normal slide.
 
 A wall kick keeps your speed along the wall and redirects some of the impact into your jump. When facing the wall, tap **Space** to climb, hold **A** or **D** to jump along it, or hold **S** to kick backward. Hold a grapple at its endpoint to brace. Release to drop, or tap Space to kick off even with both buttons down. Release and press the detached hooks again to fire. You can also kick off an unhooked wall while sliding down it.
 
@@ -18,8 +24,8 @@ A wall kick keeps your speed along the wall and redirects some of the impact int
 | Left mouse or Q | Hold left hook |
 | Right mouse or E | Hold right hook |
 | WASD | Run on the ground or on rooftops |
-| Space | Power jump or wall kick. Hold WASD to aim at takeoff. |
-| Shift | Boost along your swing in Flow. Free flight and Classic use 60° above horizontal |
+| Space | Jump or wall kick. Build speed for a stronger jump. Hold WASD to aim at takeoff. |
+| Shift | Boost 60° above horizontal in both movement models |
 | C or Ctrl | Use downward jet thrust and suspend automatic reeling |
 | B | Switch between Flow and Classic in place |
 | 1 / 2 / 3 | Launch points in Kestrel Heights |
@@ -27,15 +33,15 @@ A wall kick keeps your speed along the wall and redirects some of the impact int
 | Esc | Pause, release the cursor, and open the menu |
 | M / F | Toggle sound / fullscreen |
 
-The left and right sights aim 8° outward on each side. Each grapple reaches 140 meters from the rig by default. White diamonds mark available anchors and gold diamonds mark connected cables. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
+By default, the sights aim 8° outward on each side and each grapple reaches 140 meters from the rig. White diamonds mark available anchors. A filled white diamond tracks each moving hook and turns gold on contact. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
 
 ## Try the new movement
 
-1. **Grand Avenue (1)** — Hold both buttons and look straight ahead. Opposing hooks balance their pull. At speed, the next visible anchor can replace a passing one about 150 ms early while the other line carries you. Aim both at one wall to pull in and brace.
+1. **Grand Avenue (1)** — Hold both buttons and look straight ahead. Opposing hooks balance their pull. At speed, Flow starts transferring a hook up to 450 ms early, depending on range and grapple speed. The other line carries you while the first retracts and fires again. Aim both at one wall to pull in and brace.
 2. **East Viaduct (2)** — Stay low under the two bridges, then swing across the open square. Release the left hook to curve right. Tap C to drop under an arch. You can also land on the decks.
-3. **West Ridge (3)** — Dive from the high roof, catch a tower and compare releasing near the bottom of the swing with holding into the climb. Tap Shift within 180 ms of release for an extra push along your exit.
+3. **West Ridge (3)** — Dive from the high roof, catch a tower and compare releasing near the bottom of the swing with holding into the climb. Tap Shift within 180 ms of release for a stronger burst at the same 60° angle in Flow.
 
-The pivot starts turning you on contact. In Flow, a high hook can slow a fall even when you're already moving quickly toward the anchor. The steeper the cable, the stronger the recovery. Holding C or Ctrl suspends that help. Boosting through a turn winds the line faster. Clean transfers, low passes, turns, dive recoveries and well-timed releases temporarily reduce drag and raise the speed limit. Hard impacts, bracing and landing clear the bonus. At speed the pilot can skim a corner or vault a nearby roof while rising.
+The pivot starts turning you on contact. In Flow, a high hook can slow a fall even when you're already moving quickly toward the anchor. The steeper the cable, the stronger the recovery. Holding C or Ctrl suspends that help. Clean transfers, low passes, turns, dive recoveries and well-timed releases temporarily reduce drag and raise the speed limit. Hard impacts, bracing and landing clear the bonus. At speed the pilot can skim a corner or vault a nearby roof while rising.
 
 For a repeatable comparison, choose a district, press **B** to change models and **R** to restart before taking the same line. The active model appears below the speedometer. Switching districts resets to the avenue. Restore defaults also selects Flow and Kestrel Heights.
 
@@ -54,9 +60,11 @@ For a fast catch, try **Flow**, **High → low**, and **1.00× Hook pull** on We
 Each hook starts its own curve when it connects, including after an automatic transfer. Curves scale reel speed and motor force. Actual acceleration also depends on cable angle, tension, speed and gravity. Flow and Classic remember their curves separately and share the Hook pull slider.
 
 - **Aim assist** looks for a nearby visible surface on the same side if a sight misses. Flow considers your velocity, aim, likely path and nearby corners. Turn it off to use only the exact point under each sight.
-- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Turn it off to swing past an anchor manually. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
+- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Swinging after a boost keeps the same anchor even with auto-chain on. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
 - **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
+- **Grapple speed** controls both launch and return, from 80 to 1,000 m/s in 10 m/s steps. At the default 350 m/s, a 70 m shot takes 0.20 s each way if you stand still. Try 150 m/s for a more visible delay. The hook pulls only after contact. Release at any time to stop pulling and bring the hook back from its current position. Press and hold again during return to fire as soon as it reaches the rig. The two hooks operate independently.
 - **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
+- **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 16° (8° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
 - **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults resets the range to 140 m and the pull, boost and gravity multipliers to 1.00×.
 - **Jump bias** sets the ratio of horizontal push to upward lift when you hold WASD. The default is 70% direction and 30% up. Move left for height or right for a flatter, faster launch, from 0% to 90% direction. Try 50% to cross a wide gap between level roofs. The new push adds to your existing motion, so jumping against your travel slows you down. Wall kicks always push clear of the wall.
 - **Wall rebound** controls how much of your speed into the wall comes back outward. At the default 15%, a head-on approach at 40 m/s gives you 6 m/s outward and about 41 m/s upward with Space alone. At 0% you get just enough push to clear the wall. At 100% you get the original full bounce. Flow and Classic share this setting.

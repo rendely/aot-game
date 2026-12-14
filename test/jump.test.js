@@ -31,18 +31,48 @@ function approach(f,y,u){
 
 for(const flow of [true,false]){
   const model=flow?'Flow':'Classic'
-  test(model+' jumps clear a typical building from the street or rooftop',()=>{
+  test(model+' standing jumps stay low on streets and rooftops',()=>{
     for(const y of [0,20]){
       const f=pilot(flow)
       if(y)f.world.add(0,0,50,50,y)
       f.reset(v(0,y,0))
       jump(f)
-      assert.ok(!f.grounded&&f.velocity.y>30)
+      assert.ok(!f.grounded&&f.velocity.y>8)
+      assert.equal(f.leap.pulse,0)
       let top=y
       for(let i=0;i<360&&!f.grounded;i++){steps(f);top=Math.max(top,f.pos.y)}
-      assert.ok(top-y>19&&top-y<22)
+      assert.ok(top-y>1.3&&top-y<1.6)
       assert.equal(f.pos.y,y)
       assert.equal(f.events.filter(e=>e==='jump').length,1)
+    }
+  })
+  test(model+' blends in the power jump as running speed increases',()=>{
+    let last=0
+    for(const speed of [0,3,7,8,9.5,12,15,16,24]){
+      const f=pilot(flow)
+      f.velocity.x=speed
+      f.jump=JUMP_BUFFER
+      assert.ok(f.leap.takeOff(f))
+      assert.equal(f.velocity.x,speed)
+      if(speed<=7)assert.equal(f.velocity.y,8.5)
+      else if(speed>=16)assert.equal(f.velocity.y,32)
+      else assert.ok(f.velocity.y>last&&f.velocity.y<32)
+      last=f.velocity.y
+    }
+  })
+  test(model+' a vertical fall and repeated directional hops cannot generate a power jump',()=>{
+    const f=pilot(flow)
+    approach(f,.1,v(0,-45,0))
+    f.settings.jumpBias=90
+    f.keys.add('KeyW')
+    for(let i=0;i<4;i++){
+      f.jump=JUMP_BUFFER
+      for(let j=0;j<20&&f.jump>0;j++)steps(f)
+      assert.equal(f.velocity.y,8.5)
+      assert.ok(f.velocity.z<0&&f.velocity.z>=-3.5)
+      assert.equal(f.leap.pulse,0)
+      for(let j=0;j<120&&(f.velocity.y>0||f.pos.y>1);j++)steps(f)
+      assert.ok(!f.grounded&&f.velocity.y<0)
     }
   })
   test(model+' buffers a tap before landing and restores horizontal speed early in a slide',()=>{
@@ -185,14 +215,15 @@ test('after braking to a full stop there is no stored speed to recover',()=>{
   assert.equal(f.velocity.x,0)
   jump(f)
   assert.equal(f.velocity.x,0)
-  assert.ok(f.velocity.y>31)
+  assert.ok(f.velocity.y>8&&f.velocity.y<9)
 })
 
 test('run and jump on the same frame works, but later taps cannot steer or double jump',()=>{
   const f=pilot()
   f.keys.add('KeyW')
   jump(f)
-  assert.ok(f.velocity.z< -9)
+  assert.ok(f.velocity.z< -3&&f.velocity.z>=-3.5)
+  assert.ok(f.velocity.y>8&&f.velocity.y<9)
   f.keys.clear();f.keys.add('KeyD')
   steps(f,36)
   const before=f.velocity.y
@@ -256,16 +287,18 @@ for(const flow of [true,false]){
   })
 }
 
-test('jump bias trades height for horizontal speed while neutral jumps stay vertical',()=>{
+test('at speed jump bias trades height for horizontal push while neutral jumps stay vertical',()=>{
   for(const bias of [0,30,50,70,90]){
     for(const held of [false,true]){
       const f=pilot()
       f.settings.jumpBias=bias
+      f.velocity.x=20
       if(held)f.keys.add('KeyW')
       f.jump=JUMP_BUFFER
       assert.ok(f.leap.takeOff(f))
       assert.ok(f.velocity.y>3)
-      assert.ok(Math.abs(f.velocity.length()-32)<1e-8)
+      assert.equal(f.velocity.x,20)
+      assert.ok(Math.abs(Math.hypot(f.velocity.y,f.velocity.z)-32)<1e-8)
       assert.ok(Math.abs(-f.velocity.z/f.velocity.y-(held?bias/(100-bias):0))<1e-8)
     }
   }

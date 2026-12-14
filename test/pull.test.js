@@ -43,7 +43,7 @@ test('a second hook gets its own initial pull after travel, even on a re-fire',(
       f.cables(dt,false)
       const length=left.length
       assert.ok(left.active&&!left.caught)
-      for(let i=0;i<15&&left.age+dt<left.travel;i++)f.cables(dt,false)
+      for(let i=0;i<60&&left.age+dt<left.travel;i++)f.cables(dt,false)
       assert.equal(left.length,length)
       const other=right.length
       f.cables(dt,false)
@@ -52,14 +52,19 @@ test('a second hook gets its own initial pull after travel, even on a re-fire',(
       f.keys.delete('KeyQ')
       f.cables(dt,false)
       assert.ok(!left.active&&right.active)
+      for(let i=0;i<60&&left.returning;i++)f.cables(dt,false)
+      assert.ok(!left.returning)
     }
   }
 })
 
 test('high forward catches arrest a fall without killing forward speed',t=>{
-  for(const paired of [false,true]){
+  // 550 m/s matches the original 115 ms catch on this shot. Also test
+  // the extra drop before contact at the slower default speed.
+  for(const fast of [false,true])for(const paired of [false,true]){
     const drops=curves.map(curve=>{
       const f=approach(curve)
+      if(fast)f.settings.grappleSpeed=550
       if(paired)f.keys.add('KeyQ')
       let ticks=0,lowest=f.pos.y
       while(f.velocity.y<0&&ticks<120){
@@ -70,10 +75,11 @@ test('high forward catches arrest a fall without killing forward speed',t=>{
       assert.ok(f.velocity.y>=0&&f.velocity.z< -38)
       assert.ok(!f.grounded&&!f.wallHook&&f.hooks[1].caught)
       const drop=40-lowest
-      t.diagnostic(`${paired?'Double':'Single'} ${curve} at 1× dropped ${drop.toFixed(2)} m in ${(ticks*dt).toFixed(3)} s`)
+      t.diagnostic(`${f.grappleSpeed} m/s ${paired?'Double':'Single'} ${curve} at 1× dropped ${drop.toFixed(2)} m in ${(ticks*dt).toFixed(3)} s`)
       return drop
     })
-    assert.ok(drops[0]<5&&drops[0]<drops[1]&&drops[1]<drops[2]&&drops[2]<10)
+    assert.ok(drops[0]<drops[1]&&drops[1]<drops[2])
+    assert.ok(drops[0]<(fast?5:7)&&drops[2]<(fast?10:12))
   }
 })
 
@@ -106,7 +112,7 @@ test('4× catches sooner than the old slider maximum and stays within the flight
   for(const curve of curves){
     const a=approach(curve,1.8),b=approach(curve,4)
     for(const f of [a,b]){
-      for(let i=0;i<20;i++)f.step(dt)
+      for(let i=0;i<30;i++)f.step(dt)
     }
     assert.ok(b.velocity.y>a.velocity.y)
     for(let i=0;i<240;i++){

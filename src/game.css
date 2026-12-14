@@ -62,6 +62,7 @@ dialog p{font-size:.9em;line-height:1.55;margin:1.35em 0 0;color:#c0d1dc}
 #curves svg{width:3.1em;fill:none;stroke:currentColor;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round}
 #curveHint{margin:0;font-size:.82em}
 .range{display:grid;grid-template-columns:auto max-content;gap:.3em;margin-bottom:.94em;font-size:.93em}
+.jumpHint{grid-column:1/-1;font-size:.88em;color:#c0d1dc}
 input{accent-color:var(--gold);cursor:pointer}
 input[type=range]{grid-column:1/-1;width:100%;margin:0}
 input[type=checkbox]{width:1.25em;height:1.25em}

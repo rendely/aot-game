@@ -349,9 +349,16 @@ export class Flight {
     return tension
   }
 
+  moveDirection(){
+    const {keys,intent,forward,right}=this
+    const strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
+    const throttle=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))
+    return intent.copy(forward).multiplyScalar(throttle).addScaledVector(right,strafe).normalize()
+  }
+
   groundMotion(dt){
     if(!this.grounded)return
-    const {velocity:vel,keys,intent}=this
+    const {velocity:vel}=this
     if(this.slideBrake>0){
       // Friction acts against the landing velocity, even with W held.
       const speed=Math.hypot(vel.x,vel.z)
@@ -362,9 +369,7 @@ export class Flight {
       if(!remaining)this.slideBrake=0
       return
     }
-    const strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
-    const throttle=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))
-    intent.copy(this.forward).multiplyScalar(throttle).addScaledVector(this.right,strafe).normalize()
+    const intent=this.moveDirection()
     vel.x=damp(vel.x,intent.x*9.5,14,dt)
     vel.z=damp(vel.z,intent.z*9.5,14,dt)
     this.runCycle+=Math.min(10,Math.hypot(vel.x,vel.z))*1.25*dt

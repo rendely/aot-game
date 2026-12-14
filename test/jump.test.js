@@ -165,3 +165,74 @@ test('jump lift does not eat horizontal speed at the drag threshold',()=>{
   f.reset()
   assert.equal(f.leap.pulse+f.leap.rise+f.leap.carry,0)
 })
+
+for(const flow of [true,false]){
+  const model=flow?'Flow':'Classic'
+  test(model+' adds a camera-relative impulse without replacing incoming motion',()=>{
+    for(const keys of [[],['KeyW','KeyS'],['KeyW'],['KeyA'],['KeyS'],['KeyD'],['KeyW','KeyD']]){
+      const f=pilot(flow)
+      f.yaw=.71
+      f.pitch=-1.1
+      f.basis()
+      const before=v(13,0,-19)
+      f.velocity.copy(before)
+      for(const key of keys)f.keys.add(key)
+      f.jump=JUMP_BUFFER
+      assert.ok(f.leap.takeOff(f))
+      const added=f.velocity.clone().sub(before)
+      const forward=Number(keys.includes('KeyW'))-Number(keys.includes('KeyS'))
+      const right=Number(keys.includes('KeyD'))-Number(keys.includes('KeyA'))
+      const expected=f.forward.clone().multiplyScalar(forward).addScaledVector(f.right,right)
+        .setLength(70).setY(30).setLength(32)
+      assert.ok(added.distanceTo(expected)<1e-8)
+      assert.equal(f.leap.rise,added.y)
+    }
+  })
+
+  test(model+' uses the held direction at landing and carries speed through a side jump',()=>{
+    for(const buffered of [false,true]){
+      const f=pilot(flow)
+      approach(f,.5,v(0,-10,-34))
+      if(buffered)f.jump=JUMP_BUFFER
+      steps(f,4)
+      f.keys.add('KeyD')
+      steps(f,2)
+      if(!buffered){
+        steps(f,10)
+        assert.ok(f.slideBrake>0)
+        jump(f)
+      }
+      assert.ok(f.velocity.z< -33&&f.velocity.x>29)
+      assert.ok(f.velocity.y>12&&f.velocity.y<13)
+      assert.equal(f.events.filter(e=>e==='jump').length,1)
+    }
+  })
+}
+
+test('jump bias trades height for horizontal speed while neutral jumps stay vertical',()=>{
+  for(const bias of [0,30,50,70,90]){
+    for(const held of [false,true]){
+      const f=pilot()
+      f.settings.jumpBias=bias
+      if(held)f.keys.add('KeyW')
+      f.jump=JUMP_BUFFER
+      assert.ok(f.leap.takeOff(f))
+      assert.ok(f.velocity.y>3)
+      assert.ok(Math.abs(f.velocity.length()-32)<1e-8)
+      assert.ok(Math.abs(-f.velocity.z/f.velocity.y-(held?bias/(100-bias):0))<1e-8)
+    }
+  }
+})
+
+test('wall kicks allow lateral input and reject a push back into the face',()=>{
+  for(const key of ['KeyW','KeyD','KeyS']){
+    const f=pin(2)
+    steps(f,60)
+    f.keys.add(key)
+    jump(f)
+    assert.ok(!f.wallHook&&f.velocity.z>12&&f.velocity.y>13)
+    if(key==='KeyW')assert.ok(f.velocity.y>33)
+    if(key==='KeyD')assert.ok(f.velocity.x>30)
+    if(key==='KeyS')assert.ok(f.velocity.z>43)
+  }
+})

@@ -3,6 +3,7 @@ import {clamp,v} from './math.js'
 const LEAP=32, WALL_LEAP=34, PUSH_OFF=13
 const CARRY=.28, FADE=.12
 export const JUMP_BUFFER=.18
+export const DEFAULT_JUMP_BIAS=70
 
 // Save velocity before the slide brake or wall brace takes it away. A prompt
 // jump gets the whole approach, then the bonus fades as the pilot settles.
@@ -51,24 +52,28 @@ export class SurfaceJump {
       u.x=incoming.x*carry
       u.z=incoming.z*carry
     }
+    const direction=f.moveDirection()
     if(wall){
       // Reflect only the inward component. Preserve the tangent so a graze
       // launches along the street and a head-on catch rebounds away.
       const n=this.normal, into=u.dot(n)
       u.addScaledVector(n,Math.max(PUSH_OFF,Math.abs(into))-into)
+      // Don't let steering back into the wall cancel the rebound.
+      direction.addScaledVector(n,-Math.min(0,direction.dot(n)))
       for(const h of f.hooks){
         if(!h.active||(!h.pinned&&h.object!==this.wall))continue
         f.detach(h)
         h.blocked=h.held
       }
-    }else if(f.grounded&&Math.hypot(u.x,u.z)<1){
-      // A simultaneous run + jump gets a push from the ground on this frame.
-      const x=Number(f.keys.has('KeyD'))-Number(f.keys.has('KeyA'))
-      const z=Number(f.keys.has('KeyW'))-Number(f.keys.has('KeyS'))
-      if(x||z)u.copy(f.intent.copy(f.forward).multiplyScalar(z).addScaledVector(f.right,x).setLength(9.5))
     }
-    u.y=Math.max(u.y,wall?WALL_LEAP:LEAP)
-    this.rise=wall?WALL_LEAP:LEAP
+    // Split only the new impulse. Normalizing keeps its strength constant
+    // across ratios and makes a neutral jump entirely vertical.
+    const bias=f.settings.jumpBias??DEFAULT_JUMP_BIAS
+    direction.multiplyScalar(bias).setY(100-bias).setLength(wall?WALL_LEAP:LEAP)
+    u.x+=direction.x
+    u.z+=direction.z
+    u.y=Math.max(u.y,direction.y)
+    this.rise=direction.y
     this.pulse=1
     this.wall=null
     this.carry=0

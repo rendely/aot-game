@@ -201,11 +201,11 @@ test('auto-chain off preserves the original anchors until physical detachment',(
   assert.ok(a.active&&b.active)
 })
 
-function replay(world,start,pitch,flow=true,steps=600){
+function replay(world,start,pitch,flow=true,steps=600,tuning={}){
   const cam=new ChaseCamera(),pilot={root:{},shadow:{}}
   cam.camera.aspect=16/9
   let shots=0,braced=false,landed=false,peak=0,drift=0
-  const f=new Flight(world,{...options,flow},{event:key=>{if(key==='hook')shots++}},cam.camera.position)
+  const f=new Flight(world,{...options,flow,...tuning},{event:key=>{if(key==='hook')shots++}},cam.camera.position)
   f.reset(start);f.pitch=pitch;f.basis()
   cam.update(f,pilot,1,false)
   f.keys.add('Mouse0');f.keys.add('Mouse2')
@@ -234,6 +234,17 @@ for(const heights of [false,true]){
         assert.equal(braces,0)
         assert.ok(results.every(r=>r.shots>3&&!r.landed&&r.distance>200))
         assert.ok(median('drift')<5&&median('peak')<36)
+      }
+    }
+    // The two motors can be at opposite ends of their curves during a
+    // handoff. A new burst or full-strength reel must not pull us off course.
+    for(const flowCurve of ['burst','constant','ramp']){
+      for(const pull of [1,4]){
+        if(flowCurve==='ramp'&&pull===1)continue // default sweep above
+        for(const p of pitch){
+          const r=replay(w,routes[0].start,p,true,600,{flowCurve,pull})
+          assert.ok(!r.braced&&!r.landed&&r.distance>200,`${flowCurve} at ${pull}×, pitch ${p}`)
+        }
       }
     }
     if(heights)for(const {start} of routes.slice(1)){

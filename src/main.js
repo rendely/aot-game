@@ -1,21 +1,29 @@
 import {routes} from './city.js'
 import {stage} from './stage.js'
-import {Flight} from './flight.js'
+import {Flight,curveDefaults,curveKey} from './flight.js'
 import {JUMP_BUFFER} from './jump.js'
 import {Instruments} from './view.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
-const defaults={flow:true,heights:true,sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const curveHints={
+  constant:'Steady pull from the moment the hook lands.',
+  burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
+  ramp:'Ease into the swing, reaching full pull in 0.2 s.'
+}
 const fields=[
-  ['sensitivity','Mouse sensitivity',.25,2.5],['pull','Hook pull',0,1.8,.01],
+  ['pull','Hook pull',0,4,.01],['sensitivity','Mouse sensitivity',.25,2.5],
   ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
 try{
   const saved=JSON.parse(localStorage.getItem('updraft.v1'))
+  for(const key of Object.keys(curveDefaults)){
+    if(typeof saved?.[key]==='string'&&Object.hasOwn(curveHints,saved[key]))settings[key]=saved[key]
+  }
   for(const [key,,min,max] of [...fields,['sound'],['flow'],['heights']]){
     if(typeof saved?.[key]===typeof defaults[key]){
       settings[key]=typeof defaults[key]==='number'?clamp(saved[key],min,max):saved[key]
@@ -29,6 +37,12 @@ function soundIcon(){
   $('sound').setAttribute('aria-pressed',String(settings.sound))
   $('sound').title=settings.sound?'Mute sound (M)':'Enable sound (M)'
 }
+function showCurve(){
+  const curve=settings[curveKey(settings)]
+  $('curveModel').textContent=settings.flow?'Flow':'Classic'
+  for(const choice of document.getElementsByName('curve'))choice.checked=choice.value===curve
+  $('curveHint').textContent=settings.pull===0?'At 0× the cable swings freely. Raise Hook pull to use a curve.':curveHints[curve]
+}
 function options(){
   $('options').replaceChildren()
   soundIcon()
@@ -40,10 +54,17 @@ function options(){
       row.className='range'
       const readout=document.createElement('output')
       Object.assign(input,{type:'range',min,max,step,value:settings[key]})
-      readout.textContent=settings[key].toFixed(2)+'×'
-      input.oninput=()=>{
-        settings[key]=Number(input.value)
+      input.setAttribute('aria-label',label)
+      const update=()=>{
         readout.textContent=settings[key].toFixed(2)+'×'
+        input.setAttribute('aria-valuetext',readout.textContent)
+      }
+      update()
+      input.oninput=()=>{
+        const wasPassive=settings.pull===0
+        settings[key]=Number(input.value)
+        update()
+        if(wasPassive!==(settings.pull===0))showCurve()
         save()
       }
       row.append(readout)
@@ -82,6 +103,7 @@ function init(){
     timer=setTimeout(()=>$('notice').style.opacity=0,2850)
   }
   function labels(){
+    showCurve()
     $('flow').setAttribute('aria-pressed',String(settings.flow))
     $('classic').setAttribute('aria-pressed',String(!settings.flow))
     $('district').value=settings.heights?'heights':'original'
@@ -117,6 +139,13 @@ function init(){
   }
   $('flow').onclick=()=>setModel(true)
   $('classic').onclick=()=>setModel(false)
+  for(const choice of document.getElementsByName('curve')){
+    choice.onchange=()=>{
+      settings[curveKey(settings)]=choice.value
+      showCurve()
+      save()
+    }
+  }
   $('district').onchange=()=>district($('district').value==='heights')
   labels()
   function toggleSound(){

@@ -49,6 +49,18 @@ kbd{font:650 .88em/1.25 "Helvetica Neue",Arial,sans-serif;color:white;border-rad
 dialog p{font-size:.9em;line-height:1.55;margin:1.35em 0 0;color:#c0d1dc}
 #defaults{color:var(--gold);font-weight:600;font-size:.91em;margin-top:1.24em}
 #defaults:hover{color:white}
+#curves{border:0;padding:0;margin:0 0 1em;min-width:0}
+#curves legend{width:100%;padding:0;font-size:.93em}
+#curveModel{float:right;color:var(--gold);font-weight:650}
+#curves div{display:grid;grid-template-columns:repeat(3,1fr);gap:.28em;margin:.5em 0 .4em}
+#curves label{position:relative;cursor:pointer}
+#curves input{position:absolute;opacity:0;margin:0;width:100%;height:100%}
+#curves input+span{display:grid;justify-items:center;gap:.35em;padding:.65em 0;font-size:.82em;font-weight:650;border-radius:.32em;background:#ffffff0e;box-shadow:inset 0 0 0 1px #ffffff26}
+#curves label:hover span{background:#ffffff1c}
+#curves input:checked+span{color:var(--ink);background:var(--gold)}
+#curves input:focus-visible+span{outline:2px solid white;outline-offset:2px}
+#curves svg{width:3.1em;fill:none;stroke:currentColor;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round}
+#curveHint{margin:0;font-size:.82em}
 .range{display:grid;grid-template-columns:auto max-content;gap:.3em;margin-bottom:.94em;font-size:.93em}
 input{accent-color:var(--gold);cursor:pointer}
 input[type=range]{grid-column:1/-1;width:100%;margin:0}

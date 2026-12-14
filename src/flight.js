@@ -11,6 +11,20 @@ const BOOST_ANGLE=60*Math.PI/180
 const BOOST_THRUST=Math.hypot(36,19)
 const GROUND_BURST=Math.hypot(5.7,10),AIR_BURST=Math.hypot(5.7,3)
 const FAN=[0,-.05,.065,.15,.26,.42,.62,.88]
+
+// Each reel starts its curve on contact, independently of projectile travel
+// and the other reel. Keep the old Flow ramp and Classic drive as defaults.
+export const curveDefaults={flowCurve:'ramp',classicCurve:'constant'}
+export const curveKey=settings=>settings.flow?'flowCurve':'classicCurve'
+export function pullScale(curve,seconds){
+  if(curve==='ramp')return clamp(seconds/.2)
+  if(curve==='burst'){
+    const t=clamp(seconds/.5)
+    return 1.75-t*t*(3-2*t)
+  }
+  return 1
+}
+
 const makeHook = side => ({
   side, active:false, held:false, blocked:false, age:0, cooldown:0,
   target:null, aim:v(), point:v(), preview:v(), dir:v(), length:0, hit:{}, last:null,
@@ -235,7 +249,7 @@ export class Flight {
   cables(dt,diving,boost=false){
     const {origin,velocity:vel,forward,settings,hooks}=this
     const speed=Math.hypot(vel.x,vel.z)
-    const drive=settings.pull
+    const key=curveKey(settings),curve=settings[key]??curveDefaults[key]
     this.pull.set(0,0,0)
     this.aimTimer-=dt
     const scan=this.aimTimer<=0
@@ -271,6 +285,9 @@ export class Flight {
       }
       if(!h.caught&&h.age>=h.travel){
         h.caught=true
+        // Weight a high catch by the downward speed at impact.
+        // A low shot shouldn't turn into a powered climb as we pass under it.
+        h.recovery=dir.y>0?clamp((-vel.y-3)/6):0
         if(settings.flow){
           this.sound.event('catch',h.side)
           this.flow.catchLine(speed)
@@ -283,6 +300,8 @@ export class Flight {
       if(letGo&&!hooks.some(h=>h.active&&h.age>=h.travel))this.flow.release(this)
       this.flow.prepare(this)
     }
+    const drive=settings.pull*(settings.flow&&boost&&!this.flow.paired?1.28:1)
+    let catchLift=0,upward=0,strongest=0
     for(const h of hooks){
       if(!h.active||h.age<h.travel)continue
       const dir=h.dir,distance=origin.distanceTo(h.point),radial=vel.dot(dir)
@@ -293,22 +312,35 @@ export class Flight {
         const side=(vel.x*dir.z-vel.z*dir.x)/speed
         angularSpeed+=side*clamp(speed/distance,.95,5)
       }
-      const motor=settings.flow?drive*this.flow.motor(h,boost,dt):drive
+      const motor=drive*pullScale(curve,h.age-h.travel+dt)
+      strongest=Math.max(strongest,motor)
       const winding=diving?0:31*motor
       h.length=clamp(Math.min(h.length-winding*dt,distance+.22),1.8,RANGE)
       const power=diving?43:64
       const winch=power*clamp(1-Math.max(radial,0)/(diving?49:61),.12,1)
       const stretch=Math.max(0,distance-h.length)
       const constraint=clamp(stretch*130+Math.max(-radial,0)*7.5,0,210)
-      this.pull.addScaledVector(dir,motor*(winch+constraint))
+      const force=motor*(winch+constraint)
+      this.pull.addScaledVector(dir,force)
+      upward+=Math.max(0,force*dir.y)
+      // A fast approach throttles the winch even if we're falling. On a
+      // high catch, brake that fall and ease out into a shallow climb.
+      // Only fill the gap in upward tension, once across both cables.
+      if(vel.y>=8||dir.y<=0)h.recovery=0
+      if(settings.flow&&!diving&&h.recovery){
+        const highPull=motor*h.recovery*clamp((dir.y-.06)/.34)
+        catchLift=Math.max(catchLift,Math.min(175,highPull*Math.min(100,(8-vel.y)*5)))
+      }
     }
     if(tension){
       const angle=angularSpeed*dt/tension
       const c=Math.cos(angle),s=Math.sin(angle),x=vel.x,z=vel.z
       vel.x=x*c-z*s
       vel.z=x*s+z*c
-      vel.addScaledVector(this.pull,dt*(tension===2?.68:1))
-      if(settings.flow)this.flow.redirect(this,dt,diving)
+      const weight=tension===2?.68:1
+      this.pull.y+=Math.max(0,catchLift/weight-upward)
+      vel.addScaledVector(this.pull,dt*weight)
+      if(settings.flow)this.flow.redirect(this,dt,diving,strongest)
     }
     return tension
   }

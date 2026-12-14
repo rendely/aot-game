@@ -78,9 +78,24 @@
   </section>
   <section id="settings" hidden>
     <h2>Flight tuning</h2>
+    <fieldset id="curves" aria-describedby="curveHint">
+      <legend>Grapple acceleration <span id="curveModel"></span></legend>
+      <div>
+        <label><input type="radio" name="curve" value="constant"><span>
+          <svg viewBox="0 0 48 18" aria-hidden="true"><path d="M2 9H46"/></svg>Constant
+        </span></label>
+        <label><input type="radio" name="curve" value="burst"><span>
+          <svg viewBox="0 0 48 18" aria-hidden="true"><path d="M2 2C19 2 21 14 38 14H46"/></svg>High → low
+        </span></label>
+        <label><input type="radio" name="curve" value="ramp"><span>
+          <svg viewBox="0 0 48 18" aria-hidden="true"><path d="M2 16L18 5H46"/></svg>Low → high
+        </span></label>
+      </div>
+      <p id="curveHint" aria-live="polite"></p>
+    </fieldset>
     <div id="options"></div>
     <button id="defaults">Restore defaults</button>
-    <p>Lower Hook pull for a gentler reel and less lift. At 0×, you can swing without powered pull. Turn off auto-chain to keep the same anchor.</p>
+    <p>Hook pull ranges from 0× to 4×. Each hook starts its curve on contact. Turn off auto-chain to keep the same anchor.</p>
   </section>
 </dialog>
 <div id="inflight" hidden>

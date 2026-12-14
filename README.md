@@ -35,7 +35,7 @@ The left and right sights aim 8° outward on each side. Each grapple can reach 1
 2. **East Viaduct (2)** — Stay low under the two bridges, then swing across the open square. Release the left hook to curve right. Tap C to drop under an arch. You can also land on the decks.
 3. **West Ridge (3)** — Dive from the high roof, catch a tower and compare releasing near the bottom of the swing with holding into the climb. Tap Shift within 180 ms of release for an extra push along your exit.
 
-The winch builds power over 200 ms while the pivot starts turning you immediately. Boosting through a turn winds the line faster. Clean transfers, low passes, turns, dive recoveries and well-timed releases temporarily reduce drag and raise the speed limit. Hard impacts, bracing and landing clear the bonus. At speed the pilot can skim a corner or vault a nearby roof while rising.
+The pivot starts turning you on contact. In Flow, a high hook can slow a fall even when you're already moving quickly toward the anchor. The steeper the cable, the stronger the recovery. Holding C or Ctrl suspends that help. Boosting through a turn winds the line faster. Clean transfers, low passes, turns, dive recoveries and well-timed releases temporarily reduce drag and raise the speed limit. Hard impacts, bracing and landing clear the bonus. At speed the pilot can skim a corner or vault a nearby roof while rising.
 
 For a repeatable comparison, choose a district, press **B** to change models and **R** to restart before taking the same line. The active model appears below the speedometer. Switching districts resets to the avenue. Restore defaults also selects Flow and Kestrel Heights.
 
@@ -43,9 +43,19 @@ For a repeatable comparison, choose a district, press **B** to change models and
 
 Choose **Flight tuning** before starting or while paused. Settings persist locally when the browser permits storage.
 
+For a fast catch, try **Flow**, **High → low**, and **1.00× Hook pull** on West Ridge. Press **3**, dive forward off the roof, release **C**, then hook a high point on a tower. Repeat with **Constant** and **Low → high** at the same pull strength.
+
+| Grapple acceleration | Reel response | Best for |
+| --- | --- | --- |
+| Constant | Holds the selected pull from contact onward | Predictable pulls and sustained climbs. Classic default. |
+| High → low | Starts at 175% of the selected pull and eases to 75% over 0.5 seconds | Catching a fall or chaining short taps |
+| Low → high | Ramps from zero to the selected pull in 0.2 seconds | A softer entry into a swing. Flow default. |
+
+Each hook starts its own curve when it connects, including after an automatic transfer. Curves scale reel speed and motor force. Actual acceleration also depends on cable angle, tension, speed and gravity. Flow and Classic remember their curves separately and share the Hook pull slider.
+
 - **Aim assist** looks for a nearby visible surface on the same side if a sight misses. Flow considers your velocity, aim, likely path and nearby corners. Turn it off to use only the exact point under each sight.
 - **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Turn it off to swing past an anchor manually. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
-- **Hook pull** ranges from 0× to 1.80× in 0.01× steps. Lower values reduce reel speed, cable force and powered lift. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in.
+- **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
 - **Boost thrust** and **gravity** are separate multipliers. Restore defaults returns all three multipliers to 1.0.
 - **Camera roll, speed zoom & trails** also controls Flow's look-ahead, swing framing and boost camera lag. The mouse controls aim throughout.
 

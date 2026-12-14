@@ -2,7 +2,7 @@ import {v,clamp,damp} from './math.js'
 import {roofAt} from './world.js'
 
 const connected=h=>h.active&&h.age>=h.travel&&!h.pinned
-const LEAD=.15, RAMP=.2
+const LEAD=.15
 
 // State for the Flow model. Simulation time only, so camera refresh and sound
 // never drive a flight reward or the timing of a swap.
@@ -92,14 +92,7 @@ export class Flow {
     this.high=-Infinity
     for(const h of f.hooks)if(connected(h))this.high=Math.max(this.high,h.point.y)
   }
-  motor(h,boost,dt){
-    // Passive pivot responds on contact. Reeling builds over the next 200 ms.
-    const age=h.age-h.travel
-    const ramp=clamp((age+dt)/RAMP)
-    const tight=boost&&!this.paired?1.28:1
-    return ramp*tight
-  }
-  redirect(f,dt,diving){
+  redirect(f,dt,diving,strongest){
     const {velocity:u,right}=f
     const speed=u.length()
     if(this.paired){
@@ -107,7 +100,10 @@ export class Flow {
       // remaining reel's full steering authority on that same physics step.
       const lateral=u.dot(right)
       const balance=clamp(1-Math.abs(this.sideBefore)/Math.max(12,speed*.6))
-      u.addScaledVector(right,-(lateral-this.sideBefore)*.8*balance)
+      // With staggered catches a fresh burst can overpower the older line.
+      // Keep the same lateral steering budget above normal motor strength.
+      const damping=1-.2/Math.max(1,strongest)
+      u.addScaledVector(right,-(lateral-this.sideBefore)*damping*balance)
     }else if(!diving&&speed>8){
       // Catch a plunge on a high cable. Rotate existing velocity toward the
       // rising tangent, retaining its magnitude instead of deleting fall speed.

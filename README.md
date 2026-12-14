@@ -27,7 +27,7 @@ A wall kick keeps your motion along the face and redirects inward speed away fro
 | Esc | Pause, release the cursor, and open the menu |
 | M / F | Toggle sound / fullscreen |
 
-The left and right sights aim 8° outward on each side. Each grapple can reach 140 meters from the rig. White diamonds mark available anchors and gold diamonds mark connected cables. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
+The left and right sights aim 8° outward on each side. Each grapple reaches 140 meters from the rig by default. White diamonds mark available anchors and gold diamonds mark connected cables. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
 
 ## Try the new movement
 
@@ -56,7 +56,8 @@ Each hook starts its own curve when it connects, including after an automatic tr
 - **Aim assist** looks for a nearby visible surface on the same side if a sight misses. Flow considers your velocity, aim, likely path and nearby corners. Turn it off to use only the exact point under each sight.
 - **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Turn it off to swing past an anchor manually. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
 - **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
-- **Boost thrust** and **gravity** are separate multipliers. Restore defaults returns all three multipliers to 1.0.
+- **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
+- **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults resets the range to 140 m and the pull, boost and gravity multipliers to 1.00×.
 - **Camera roll, speed zoom & trails** also controls Flow's look-ahead, swing framing and boost camera lag. The mouse controls aim throughout.
 
 ## Development

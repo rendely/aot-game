@@ -3,7 +3,8 @@ import { LIMIT, roofAt, spawn } from './world.js'
 import { Flow } from './flow.js'
 import { SurfaceJump } from './jump.js'
 
-const RANGE=140, RADIUS=.42
+export const DEFAULT_GRAPPLE_RANGE=140
+const RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
 const SPREAD=Math.tan(8*Math.PI/180)
 const BOOST_ANGLE=60*Math.PI/180
@@ -104,17 +105,20 @@ export class Flight {
     for(const h of this.hooks)h.aim.copy(this.look).addScaledVector(this.right,h.side*SPREAD).normalize()
   }
 
+  get grappleRange(){return this.settings.grappleRange??DEFAULT_GRAPPLE_RANGE}
+
   acquire(h,replace=false) {
     const {world,origin,sight,ray,forward,right,pitch}=this
+    const range=this.grappleRange
     h.target=null
     // Aim from the camera through this reel's sight. Check actual reach
     // and visibility from the rig so a nearby roof can still block a shot.
-    const t=world.cast(sight,h.aim,RANGE+sight.distanceTo(origin),h.hit)
+    const t=world.cast(sight,h.aim,range+sight.distanceTo(origin),h.hit)
     if(h.hit.object){
       h.preview.copy(sight).addScaledVector(h.aim,t)
       ray.subVectors(h.preview,origin)
       const distance=ray.length()
-      if((!this.settings.flow||h.preview.y>=0)&&distance<=RANGE&&distance>=(this.settings.assist?5.2:2.5)&&
+      if((!this.settings.flow||h.preview.y>=0)&&distance<=range&&distance>=(this.settings.assist?5.2:2.5)&&
          ray.dot(this.look)>0&&ray.dot(right)*h.side>0&&
          (!replace||(!this.settings.assist&&h.hit.object!==h.object&&ray.dot(forward)>12))&&
          world.cast(origin,ray.normalize(),distance)>=distance-.08){
@@ -138,7 +142,7 @@ export class Flight {
       for(const angle of [aim+groundLift+.13,aim,aim+.38,.02,-.23,-.52,-.87,.83]){
         const elev=clamp(angle,-1.25,1.38)
         ray.set(dx*Math.cos(elev),Math.sin(elev),dz*Math.cos(elev))
-        const distance=world.cast(origin,ray,RANGE,h.hit)
+        const distance=world.cast(origin,ray,range,h.hit)
         const b=h.hit.object
         if(!b||distance<5.2||(replace&&b===h.object)) continue
         const x=origin.x+ray.x*distance, z=origin.z+ray.z*distance
@@ -148,7 +152,7 @@ export class Flight {
         const height=clamp(origin.y+flat*Math.tan(clamp(aim+groundLift+.19,-1.24,1.28)), y, top-.04)
         const dy=height-origin.y
         const len=Math.hypot(flat,dy)
-        if(len>RANGE||height<.6||height<b.bottom) continue
+        if(len>range||height<.6||height<b.bottom) continue
         const pitchError=Math.atan2(dy,flat)-aim-groundLift-.16
         let cost=Math.abs(offset)*1.6+Math.abs(pitchError)*1.65
         if(!predictive)cost+=Math.abs(len-60)*.004
@@ -247,7 +251,7 @@ export class Flight {
   // Turn existing momentum around the anchor separately from the powered
   // winch. A perpendicular catch can bend a fast pass without adding speed.
   cables(dt,diving,boost=false){
-    const {origin,velocity:vel,forward,settings,hooks}=this
+    const {origin,velocity:vel,forward,settings,hooks,grappleRange:range}=this
     const speed=Math.hypot(vel.x,vel.z)
     const key=curveKey(settings),curve=settings[key]??curveDefaults[key]
     this.pull.set(0,0,0)
@@ -279,7 +283,7 @@ export class Flight {
       const passed=h.age>h.travel+.32&&dir.dot(forward)<-.15&&radial< -Math.max(4,speed*.25)
       const close=distance<=REACH
       const occluded=(scan||close)&&this.world.cast(origin,dir,distance)<distance-.32
-      if((close&&!h.normal.lengthSq())||distance>RANGE+6||occluded||(settings.chain&&passed&&!close)){
+      if((close&&!h.normal.lengthSq())||distance>range+6||occluded||(settings.chain&&passed&&!close)){
         this.detach(h,true)
         continue
       }
@@ -315,7 +319,7 @@ export class Flight {
       const motor=drive*pullScale(curve,h.age-h.travel+dt)
       strongest=Math.max(strongest,motor)
       const winding=diving?0:31*motor
-      h.length=clamp(Math.min(h.length-winding*dt,distance+.22),1.8,RANGE)
+      h.length=clamp(Math.min(h.length-winding*dt,distance+.22),1.8,range)
       const power=diving?43:64
       const winch=power*clamp(1-Math.max(radial,0)/(diving?49:61),.12,1)
       const stretch=Math.max(0,distance-h.length)

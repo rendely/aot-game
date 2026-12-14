@@ -53,6 +53,53 @@ for(const assist of [false,true]){
   })
 }
 
+test('custom reach limits both direct shots and assisted catches in both models',()=>{
+  for(const flow of [false,true]){
+    for(const assist of [false,true]){
+      const f=rig(assist)
+      f.settings.flow=flow
+      // The offset wall is outside the right sight and requires the assist fan.
+      const wall=assist?f.world.add(55,-181,12,2,90):f.world.add(0,-181,90,2,90)
+      const right=f.hooks[1]
+      f.settings.grappleRange=300
+      f.acquire(right)
+      assert.equal(right.target,wall)
+      assert.ok(right.preview.distanceTo(f.origin)>140)
+      f.keys.add('KeyE')
+      f.fire(right)
+      right.age=right.travel
+      const start=right.length
+      assert.equal(f.cables(1/120,false),1)
+      assert.ok(right.length>140&&right.length<start)
+      f.settings.grappleRange=100
+      assert.equal(f.cables(1/120,false),0)
+      assert.equal(right.active,false)
+      f.acquire(right)
+      assert.equal(right.target,null)
+    }
+  }
+})
+
+test('short range limits new shots but keeps the 6 m allowance on attached cables',()=>{
+  const f=rig()
+  f.settings.grappleRange=20
+  f.world.add(0,-24,20,2,40)
+  const right=f.hooks[1]
+  f.acquire(right)
+  assert.equal(right.target,null)
+  f.settings.grappleRange=25
+  f.keys.add('KeyE')
+  f.cables(1/120,false)
+  assert.ok(right.active)
+  f.settings.grappleRange=20
+  f.cables(1/120,false)
+  assert.ok(right.active)
+  f.pos.z+=4
+  f.basis()
+  f.cables(1/120,false)
+  assert.equal(right.active,false)
+})
+
 test('assist can find an offset surface without crossing the centerline',()=>{
   const f=rig(true)
   const wall=f.world.add(14,-34,4,8,36)

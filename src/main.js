@@ -1,21 +1,23 @@
 import {routes} from './city.js'
 import {stage} from './stage.js'
-import {Flight,curveDefaults,curveKey} from './flight.js'
+import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE} from './flight.js'
 import {JUMP_BUFFER} from './jump.js'
 import {Instruments} from './view.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
-const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1,pull:1,grappleRange:DEFAULT_GRAPPLE_RANGE,
+  boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
   ramp:'Ease into the swing, reaching full pull in 0.2 s.'
 }
 const fields=[
-  ['pull','Hook pull',0,4,.01],['sensitivity','Mouse sensitivity',.25,2.5],
-  ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
+  ['pull','Hook pull',0,4,.01],['grappleRange','Max grapple range',20,300,5],
+  ['boost','Boost thrust',.4,9],['gravity','Gravity',.4,1.6],
+  ['sensitivity','Mouse sensitivity',.25,2.5],
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
@@ -56,7 +58,7 @@ function options(){
       Object.assign(input,{type:'range',min,max,step,value:settings[key]})
       input.setAttribute('aria-label',label)
       const update=()=>{
-        readout.textContent=settings[key].toFixed(2)+'×'
+        readout.textContent=key==='grappleRange'?settings[key]+' m':settings[key].toFixed(2)+'×'
         input.setAttribute('aria-valuetext',readout.textContent)
       }
       update()

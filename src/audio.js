@@ -25,13 +25,23 @@ export class AudioEngine {
       drone.loop=true
       drone.connect(this.wind)
       drone.start()
+      this.reel=c.createBiquadFilter()
+      this.reel.type='bandpass'
+      this.reel.Q.value=7
+      this.reelGain=c.createGain()
+      this.reelGain.gain.value=0
+      drone.connect(this.reel).connect(this.reelGain).connect(this.out)
     }
     this.ctx.resume().catch(()=>{})
   }
   update(f,playing){
     const c=this.ctx
     if(!c)return
-    const x=clamp(f.velocity.length()/50)
+    const flow=f.settings.flow
+    const x=clamp(f.velocity.length()/50,0,flow?1.32:1)
+    const load=flow?f.flow.tension:0
+    this.reel.frequency.setTargetAtTime(320+load*1070+x*320,c.currentTime,.055)
+    this.reelGain.gain.setTargetAtTime(load*.22,c.currentTime,.04)
     this.out.gain.setTargetAtTime(playing&&this.settings.sound?.48:0,c.currentTime,.035)
     this.wind.frequency.setTargetAtTime(320+1030*x+(f.boosting?690:0),c.currentTime,.09)
     this.windGain.gain.setTargetAtTime(.042+.45*x*x+(f.boosting?.135:0),c.currentTime,.12)
@@ -67,6 +77,9 @@ export class AudioEngine {
       play('noise',7400,1050,.27,.6)
       play('sine',1430+side*76,970,.16,.106,.051)
       play('noise',3200,4900,.105,.26,.064)
+    }else if(key==='catch'){
+      play('noise',3700,560,.09,.35)
+      play('triangle',212,97,.095,.17)
     }else if(key==='release'){
       play('noise',2360,6800,.204,.25)
       play('triangle',460,180,.097,.137)

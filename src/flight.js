@@ -1,5 +1,6 @@
 import { v, clamp, damp } from './math.js'
 import { LIMIT, roofAt, spawn } from './world.js'
+import { Flow } from './flow.js'
 
 const RANGE=140, RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
@@ -44,6 +45,7 @@ export class Flight {
   offset=v()
   hooks=[makeHook(-1),makeHook(1)]
   keys=new Set()
+  flow=new Flow()
 
   constructor(world,settings,sound,cameraPosition=this.origin){
     this.world=world
@@ -52,8 +54,9 @@ export class Flight {
     this.sight=cameraPosition
     this.reset()
   }
-  reset(){
-    this.pos.copy(spawn)
+  reset(start=spawn){
+    this.flow.reset()
+    this.pos.copy(start)
     this.velocity.set(0,0,0)
     this.keys.clear()
     this.yaw=0
@@ -84,7 +87,7 @@ export class Flight {
     for(const h of this.hooks)h.aim.copy(this.look).addScaledVector(this.right,h.side*SPREAD).normalize()
   }
 
-  acquire(h) {
+  acquire(h,replace=false) {
     const {world,origin,sight,ray,forward,right,pitch}=this
     h.target=null
     // Aim from the camera through this reel's sight. Check actual reach
@@ -94,8 +97,9 @@ export class Flight {
       h.preview.copy(sight).addScaledVector(h.aim,t)
       ray.subVectors(h.preview,origin)
       const distance=ray.length()
-      if(distance<=RANGE&&distance>=(this.settings.assist?5.2:2.5)&&
+      if((!this.settings.flow||h.preview.y>=0)&&distance<=RANGE&&distance>=(this.settings.assist?5.2:2.5)&&
          ray.dot(this.look)>0&&ray.dot(right)*h.side>0&&
+         (!replace||(!this.settings.assist&&h.hit.object!==h.object&&ray.dot(forward)>12))&&
          world.cast(origin,ray.normalize(),distance)>=distance-.08){
         h.target=h.hit.object
         return
@@ -107,6 +111,8 @@ export class Flight {
     const center=Math.atan2(SPREAD,Math.cos(pitch))
     const aim=clamp(pitch+.075,-1.22,1.34)
     const groundLift=clamp((12-origin.y)/12)*.26
+    const predictive=this.settings.flow&&this.velocity.lengthSq()>100
+    if(predictive)this.flow.plan(this)
     let best=Infinity
     for(const offset of FAN){
       const a=(center+offset)*h.side
@@ -117,7 +123,7 @@ export class Flight {
         ray.set(dx*Math.cos(elev),Math.sin(elev),dz*Math.cos(elev))
         const distance=world.cast(origin,ray,RANGE,h.hit)
         const b=h.hit.object
-        if(!b||distance<5.2) continue
+        if(!b||distance<5.2||(replace&&b===h.object)) continue
         const x=origin.x+ray.x*distance, z=origin.z+ray.z*distance
         const y=origin.y+ray.y*distance, top=roofAt(b,x,z)
         const flat=distance*Math.cos(elev)
@@ -125,12 +131,19 @@ export class Flight {
         const height=clamp(origin.y+flat*Math.tan(clamp(aim+groundLift+.19,-1.24,1.28)), y, top-.04)
         const dy=height-origin.y
         const len=Math.hypot(flat,dy)
-        if(len>RANGE||height<.6) continue
+        if(len>RANGE||height<.6||height<b.bottom) continue
         const pitchError=Math.atan2(dy,flat)-aim-groundLift-.16
-        let cost=Math.abs(offset)*1.6+Math.abs(pitchError)*1.65+Math.abs(len-60)*.004
+        let cost=Math.abs(offset)*1.6+Math.abs(pitchError)*1.65
+        if(!predictive)cost+=Math.abs(len-60)*.004
         if(len<18) cost+=(18-len)*.079
         if(b===h.last&&h.cooldown>-.24) cost+=.95
         if(dy<0&&pitch>-.35) cost+=Math.min(.45,-dy*.026)
+        if(predictive){
+          if(replace&&(x-origin.x)*forward.x+(z-origin.z)*forward.z<12)continue
+          const score=this.flow.score(this,b,x,height,z,len)
+          if(score===Infinity)continue
+          cost+=score
+        }
         if(cost>=best) continue
         if(height>y+.08){
           ray.set(x-origin.x,dy,z-origin.z).normalize()
@@ -164,6 +177,7 @@ export class Flight {
     wallNormal(h,this.origin)
     h.length=this.origin.distanceTo(h.point)
     h.travel=clamp(h.length/420,.03,.115)
+    h.caught=false
     this.sound.event('hook',h.side)
     if(this.grounded&&this.settings.pull>0) {
       this.velocity.y=Math.max(this.velocity.y,8.8*Math.min(1,this.settings.pull))
@@ -213,7 +227,7 @@ export class Flight {
 
   // Turn existing momentum around the anchor separately from the powered
   // winch. A perpendicular catch can bend a fast pass without adding speed.
-  cables(dt,diving){
+  cables(dt,diving,boost=false){
     const {origin,velocity:vel,forward,settings,hooks}=this
     const speed=Math.hypot(vel.x,vel.z)
     const drive=settings.pull
@@ -221,11 +235,14 @@ export class Flight {
     this.aimTimer-=dt
     const scan=this.aimTimer<=0
     if(scan) this.aimTimer=1/36
-    let tension=0,angularSpeed=0
+    let tension=0,angularSpeed=0,letGo=false
     for(const h of hooks){
       const down=h.side<0?(this.keys.has('Mouse0')||this.keys.has('KeyQ')):(this.keys.has('Mouse2')||this.keys.has('KeyE'))
       const pressed=down&&!h.held
-      if(!down&&h.held) this.detach(h)
+      if(!down&&h.held){
+        if(h.active&&!h.pinned&&h.age>=h.travel)letGo=true
+        this.detach(h)
+      }
       h.held=down
       h.cooldown-=dt
       if(!h.active){
@@ -247,8 +264,20 @@ export class Flight {
         this.detach(h,true)
         continue
       }
+      if(!h.caught&&h.age>=h.travel){
+        h.caught=true
+        if(settings.flow){
+          this.sound.event('catch',h.side)
+          this.flow.catchLine(speed)
+        }
+      }
     }
     if(this.wallHook||this.catchWall())return 0
+    if(settings.flow){
+      if(settings.chain&&scan)this.flow.handoff(this)
+      if(letGo&&!hooks.some(h=>h.active&&h.age>=h.travel))this.flow.release(this)
+      this.flow.prepare(this)
+    }
     for(const h of hooks){
       if(!h.active||h.age<h.travel)continue
       const dir=h.dir,distance=origin.distanceTo(h.point),radial=vel.dot(dir)
@@ -259,13 +288,14 @@ export class Flight {
         const side=(vel.x*dir.z-vel.z*dir.x)/speed
         angularSpeed+=side*clamp(speed/distance,.95,5)
       }
-      const winding=diving?0:31*drive
+      const motor=settings.flow?drive*this.flow.motor(h,boost,dt):drive
+      const winding=diving?0:31*motor
       h.length=clamp(Math.min(h.length-winding*dt,distance+.22),1.8,RANGE)
       const power=diving?43:64
       const winch=power*clamp(1-Math.max(radial,0)/(diving?49:61),.12,1)
       const stretch=Math.max(0,distance-h.length)
       const constraint=clamp(stretch*130+Math.max(-radial,0)*7.5,0,210)
-      this.pull.addScaledVector(dir,drive*(winch+constraint))
+      this.pull.addScaledVector(dir,motor*(winch+constraint))
     }
     if(tension){
       const angle=angularSpeed*dt/tension
@@ -273,6 +303,7 @@ export class Flight {
       vel.x=x*c-z*s
       vel.z=x*s+z*c
       vel.addScaledVector(this.pull,dt*(tension===2?.68:1))
+      if(settings.flow)this.flow.redirect(this,dt,diving)
     }
     return tension
   }
@@ -307,8 +338,10 @@ export class Flight {
     this.nearWall=Math.max(0,this.nearWall-dt)
     this.jump-=dt
     this.coyote-=dt
-    const hooked=this.cables(dt,dive)
+    if(settings.flow)this.flow.begin(this,dt)
+    const hooked=this.cables(dt,dive,boost)
     if(this.wallHook){
+      if(settings.flow)this.flow.reset()
       this.holdWall(dt)
       return
     }
@@ -318,10 +351,11 @@ export class Flight {
       this.grounded=false
       this.sound.event('jump')
     }
+    const burstScale=settings.flow?this.flow.jet(this,boost,hooked):1
     if(boost&&!this.boosting){
       this.sound.event('boost')
       const burst=this.grounded?GROUND_BURST:AIR_BURST
-      vel.addScaledVector(this.boostDirection,burst*settings.boost)
+      vel.addScaledVector(this.boostDirection,burst*settings.boost*burstScale)
       this.grounded=false
       this.coyote=0
     }
@@ -333,14 +367,19 @@ export class Flight {
     const speed=Math.hypot(vel.x,vel.z)
     vel.y-=24*settings.gravity*dt
     if(hooked&&!dive) {
-      vel.y+=dt*Math.min(1,settings.pull)*(34+clamp(speed*.18,0,7)+clamp(this.look.y*14,-7,10))
+      const lift=34+clamp(speed*.18,0,7)+clamp(this.look.y*14,-7,10)
+      vel.y+=dt*Math.min(1,settings.pull)*(settings.flow?this.flow.lift(this,lift):lift)
     }
     if(boost)vel.addScaledVector(this.boostDirection,BOOST_THRUST*dt*settings.boost)
     if(this.diving)vel.y-=36*dt*settings.boost
     const total=vel.length()
-    vel.multiplyScalar(Math.exp(-dt*(.045+total*.0016+Math.max(0,total-49)*.056)))
-    vel.clampLength(0,68)
-    this.bank=damp(this.bank,clamp(this.pull.dot(right)*.014-lateral*.022,-1,1),5.5,dt)
+    if(settings.flow){
+      this.flow.finish(this,dt,total,hooked)
+    }else{
+      vel.multiplyScalar(Math.exp(-dt*(.045+total*.0016+Math.max(0,total-49)*.056)))
+      vel.clampLength(0,68)
+      this.bank=damp(this.bank,clamp(this.pull.dot(right)*.014-lateral*.022,-1,1),5.5,dt)
+    }
     this.previous.copy(pos)
     pos.addScaledVector(vel,dt)
     this.resolve(dt,hooked||boost)
@@ -353,10 +392,16 @@ export class Flight {
     for(const b of nearby){
       const x0=b.x0-RADIUS,x1=b.x1+RADIUS,z0=b.z0-RADIUS,z1=b.z1+RADIUS
       if(p.x<=x0||p.x>=x1||p.z<=z0||p.z>=z1) continue
+      if(b.bottom&&old.y+1.8<=b.bottom+.001){
+        if(p.y+1.8>b.bottom){p.y=b.bottom-1.8;u.y=Math.min(u.y,0)}
+        continue
+      }
       const x=clamp(p.x,b.x0,b.x1),z=clamp(p.z,b.z0,b.z1)
       const roof=roofAt(b,x,z)
       const anchored=this.hooks.some(h=>h.active&&h.object===b&&h.normal.lengthSq()>0)
-      if(old.y>=roof-.48||p.y>=roof-.12||(powered&&!anchored&&p.y>roof-1.55&&u.y>0)){
+      const vault=this.settings.flow&&!anchored&&u.y>0&&p.y>roof-1.9&&Math.hypot(u.x,u.z)>11
+      if(old.y>=roof-.48||p.y>=roof-.12||vault||(powered&&!anchored&&p.y>roof-1.55&&u.y>0)){
+        if(vault&&p.y<roof-.12)u.y=Math.max(4,u.y)
         floor=Math.max(floor,roof)
         continue
       }
@@ -365,6 +410,7 @@ export class Flight {
       // of forward speed upward, allowing a vault or a wall jump.
       const min=Math.min(p.x-x0,x1-p.x,p.z-z0,z1-p.z)
       let impact=0
+      const speed=Math.hypot(u.x,u.z)
       if(min===p.x-x0){p.x=x0; impact=u.x; u.x=Math.min(u.x,0)}
       else if(min===x1-p.x){p.x=x1; impact=-u.x; u.x=Math.max(u.x,0)}
       else if(min===p.z-z0){p.z=z0; impact=u.z; u.z=Math.min(u.z,0)}
@@ -372,6 +418,15 @@ export class Flight {
       this.nearWall=.12
       // A reel can pull us up or down the wall to its anchor.
       if(anchored)continue
+      if(this.settings.flow&&speed>8&&impact>0){
+        if(impact<speed*.52){
+          // Slide along shallow glances without a sudden upward bounce.
+          const keep=Math.max(1,.97*speed/Math.hypot(u.x,u.z))
+          u.x*=keep;u.z*=keep
+          continue
+        }
+        this.flow.impact()
+      }
       if(powered&&impact>.01){
         u.y=Math.max(u.y,Math.min(23,impact*.57+6))
       }else if(impact>13) u.y=Math.max(3,u.y)
@@ -384,6 +439,7 @@ export class Flight {
     if(p.y>92){p.y=92;u.y=Math.min(0,u.y)}
     const snap=this.grounded?Math.max(.12,Math.hypot(u.x,u.z)*dt*1.05):0
     if(p.y<=floor+snap&&u.y<=0){
+      if(this.settings.flow)this.flow.impact()
       const speed=Math.hypot(u.x,u.z)
       if(!this.grounded&&speed>=SLIDE_SPEED){
         const duration=clamp(speed/140,.14,.28)

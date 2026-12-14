@@ -37,6 +37,16 @@
       <span></span>
       <button id="tune"><svg viewBox="0 0 24 24"><path d="M2 6h10m5 0h5M2 12h4m5 0h11M2 18h10m5 0h5"/><circle cx="14.5" cy="6" r="2.5"/><circle cx="8.5" cy="12" r="2.5"/><circle cx="14.5" cy="18" r="2.5"/></svg>Flight tuning</button>
     </nav>
+    <div class="presets">
+      <div role="group" aria-label="Movement model">
+        <button id="flow" aria-pressed="true">Flow</button>
+        <button id="classic" aria-pressed="false">Classic</button>
+      </div>
+      <select id="district" aria-label="District">
+        <option value="heights">Kestrel Heights</option>
+        <option value="original">Kestrel District</option>
+      </select>
+    </div>
   </section>
   <div id="tools">
     <button id="sound" title="Toggle audio (M)" aria-label="Sound" aria-pressed="true">
@@ -46,7 +56,7 @@
       <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
     </button>
   </div>
-  <div id="location"><svg viewBox="0 0 30 30"><path d="M15 2 28 15 15 28 2 15Z"/><path d="m15 9 5 11-5-3-5 3Z" fill="currentColor"/></svg>Kestrel District</div>
+  <div id="location"><svg viewBox="0 0 30 30"><path d="M15 2 28 15 15 28 2 15Z"/><path d="m15 9 5 11-5-3-5 3Z" fill="currentColor"/></svg><span id="districtName">Kestrel Heights</span></div>
 </main>
 <dialog id="panel">
   <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
@@ -57,11 +67,14 @@
     <div class="row">Right hook <span><kbd>RMB</kbd> or <kbd>E</kbd></span></div>
     <div class="row">Run on ground <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
     <div class="row">Jump / wall jump <kbd>Space</kbd></div>
-    <div class="row">Boost 60° upward <kbd>Shift</kbd></div>
+    <div class="row"><span id="boostHelp">Boost</span> <kbd>Shift</kbd></div>
     <div class="row">Dive with jets <kbd>C</kbd></div>
-    <div class="row">Return to roof <kbd>R</kbd></div>
+    <div class="row">Flow / Classic <kbd>B</kbd></div>
+    <div id="routeKeys" class="row">Avenue / Viaduct / Ridge <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
+    <div class="row">Restart route <kbd>R</kbd></div>
     <div class="row">Pause / tune <kbd>Esc</kbd></div>
-    <p>Steer in the air with hooks and gas. Hold a hook when you reach its wall to stay there. Release it to drop. Fast landings end in a short slide.</p>
+    <p>Hold both hooks to launch. Release one to carve toward the other. Let go low for speed or on the rise for height. In Flow, tap Shift just after release for an extra push along your exit.</p>
+    <p>Hold at a wall to brace. Release to drop. Fast landings end in a short slide.</p>
   </section>
   <section id="settings" hidden>
     <h2>Flight tuning</h2>
@@ -71,8 +84,8 @@
   </section>
 </dialog>
 <div id="inflight" hidden>
-  <div id="speed"><strong>0</strong><span>km/h</span></div>
-  <div id="hints"><span><kbd>LMB</kbd><kbd>RMB</kbd> Hold to hook &amp; reel</span><span><kbd>WASD</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Esc</kbd> Pause</span></div>
+  <div id="speed"><strong>0</strong><span>km/h</span><div id="mode">Flow</div></div>
+  <div id="hints"><span><kbd>LMB</kbd><kbd>RMB</kbd> Hook &amp; reel</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Dive</span><span><kbd>B</kbd> Switch model</span><span><kbd>Esc</kbd> Pause</span></div>
   <div id="notice" role="status"></div>
 </div>
 <noscript>Enable JavaScript to run Updraft.</noscript>

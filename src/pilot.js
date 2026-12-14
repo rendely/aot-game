@@ -183,7 +183,9 @@ export class Pilot {
     const slide=this.slide=damp(this.slide,f.slideBrake?1:0,22,dt)
     const grip=this.grip=damp(this.grip,wall?1:0,22,dt)
     const fly=this.flight*(1-grip)*(1-slide),run=clamp(this.speed/8)*(1-this.flight)*(1-slide)
-    const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018,.12,1.31)
+    const swing=f.settings.flow?f.flow.tension*fly:0
+    const kick=swing*clamp(1-Math.abs(f.velocity.y)/10)
+    const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018-swing*.19,.12,1.31)
     this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
     this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
     this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34
@@ -194,6 +196,8 @@ export class Pilot {
       hip.rotation.set(.11+.12*s+run*.78*stride+fly*(.38*s-.05),-.08*s,s*(.151+.062*fly))
       knee.rotation.x=-.173+run*Math.min(0,stride)*.86-fly*(.79-.162*s)-f.landing*.38
       hip.rotation.x+=slide*(s>0?.6:1.15)+grip*(.82+.06*s)
+      hip.rotation.x+=kick*(s>0?.48:.28)
+      knee.rotation.x+=kick*.39
       knee.rotation.x-=slide*(s>0?.18:1.58)+grip*(1.05+.24*s)
     }
     for(const {shoulder,elbow,s} of this.arms){

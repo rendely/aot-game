@@ -1,3 +1,4 @@
+import {routes} from './city.js'
 import {stage} from './stage.js'
 import {Flight} from './flight.js'
 import {Instruments} from './view.js'
@@ -5,7 +6,7 @@ import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
-const defaults={sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const defaults={flow:true,heights:true,sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
 const fields=[
   ['sensitivity','Mouse sensitivity',.25,2.5],['pull','Hook pull',0,1.8,.01],
   ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
@@ -14,7 +15,7 @@ const fields=[
 const settings={...defaults}
 try{
   const saved=JSON.parse(localStorage.getItem('updraft.v1'))
-  for(const [key,,min,max] of [...fields,['sound']]){
+  for(const [key,,min,max] of [...fields,['sound'],['flow'],['heights']]){
     if(typeof saved?.[key]===typeof defaults[key]){
       settings[key]=typeof defaults[key]==='number'?clamp(saved[key],min,max):saved[key]
     }
@@ -57,12 +58,12 @@ function options(){
 }
 function init(){
   const canvas=$('view')
-  const game=stage(canvas)
+  const game=stage(canvas,settings.heights)
   const sound=new AudioEngine(settings)
   const flight=new Flight(game.world,settings,sound,game.cam.position)
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
-  let dirty=true
+  let route=0,dirty=true
   let animationTime=0,gameTime=0,accumulator=0,prev=performance.now(),timer
   const step=1/120
   const resize=()=>{
@@ -79,6 +80,44 @@ function init(){
     clearTimeout(timer)
     timer=setTimeout(()=>$('notice').style.opacity=0,2850)
   }
+  function labels(){
+    $('flow').setAttribute('aria-pressed',String(settings.flow))
+    $('classic').setAttribute('aria-pressed',String(!settings.flow))
+    $('district').value=settings.heights?'heights':'original'
+    $('districtName').textContent=settings.heights?'Kestrel Heights':'Kestrel District'
+    $('mode').textContent=settings.flow?'Flow':'Classic'
+    $('routeKeys').hidden=!settings.heights
+    $('boostHelp').textContent=settings.flow?'Boost along swing or 60° free':'Boost 60° upward'
+  }
+  function setModel(enabled){
+    settings.flow=enabled
+    flight.flow.reset()
+    labels()
+    save()
+    if(playing)notice((enabled?'Flow':'Classic')+' movement')
+  }
+  function restart(i){
+    route=i
+    flight.reset(routes[i].start)
+    game.resetCamera(flight)
+    hud.jets.length=0
+    accumulator=0
+    dirty=true
+    if(playing)notice(routes[i].name+' · '+routes[i].hint)
+  }
+  function district(heights){
+    if(heights!==settings.heights){
+      settings.heights=heights
+      flight.world=game.selectDistrict(heights)
+      restart(0)
+    }
+    labels()
+    save()
+  }
+  $('flow').onclick=()=>setModel(true)
+  $('classic').onclick=()=>setModel(false)
+  $('district').onchange=()=>district($('district').value==='heights')
+  labels()
   function toggleSound(){
     settings.sound=!settings.sound
     save()
@@ -105,7 +144,12 @@ function init(){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close()
   }
   $('sound').onclick=toggleSound
-  $('defaults').onclick=()=>{Object.assign(settings,defaults);save();options()}
+  $('defaults').onclick=()=>{
+    district(defaults.heights)
+    Object.assign(settings,defaults)
+    setModel(defaults.flow)
+    options()
+  }
   $('full').onclick=fullscreen
   if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true
 
@@ -188,19 +232,15 @@ function init(){
     if(!e.repeat&&e.code==='KeyM'){toggleSound();return}
     if(!e.repeat&&e.code==='KeyF'){fullscreen();return}
     if(!playing){
-      if(!e.repeat&&e.code==='Enter'&&document.activeElement.tagName!=='BUTTON')launch()
+      if(!e.repeat&&e.code==='Enter'&&!document.activeElement.matches('button,select,input'))launch()
       return
     }
     if(e.code==='Escape'){pause();return}
     if(['Tab','Space','ControlLeft','ControlRight'].includes(e.code))e.preventDefault()
     if(e.repeat)return
-    if(e.code==='KeyR'){
-      flight.reset()
-      game.pilot.yaw=0
-      hud.jets.length=0
-      notice('Back on the starting roof')
-      return
-    }
+    if(e.code==='KeyB'){setModel(!settings.flow);return}
+    if(e.code==='KeyR'){restart(route);return}
+    if(settings.heights&&/^Digit[123]$/.test(e.code)){restart(Number(e.code[5])-1);return}
     if(e.code==='Space')flight.jump=.15
     flight.keys.add(e.code)
   })

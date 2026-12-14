@@ -16,15 +16,16 @@ export class World {
   cells = new Map()
   stamp = 0
   scratch = []
-  add(x,z,w,d,h,rise=0,axis=0) {
+  add(x,z,w,d,h,rise=0,axis=0,bottom=0) {
     const x0=x-w/2, x1=x+w/2, z0=z-d/2, z1=z+d/2
     const slope=2*rise/(axis===1?d:w)
     const planes=[[1,0,0,x1],[-1,0,0,-x0],[0,0,1,z1],[0,0,-1,-z0],[0,1,0,h+rise]]
+    if(bottom)planes.push([0,-1,0,-bottom])
     if (rise) for (const s of [-slope,slope]) {
       if(axis!==1)planes.push([s,1,0,h+rise+x*s])
       if(axis!==0)planes.push([0,1,s,h+rise+z*s])
     }
-    const solid={x,z,x0,x1,z0,z1,top:h+rise,h,axis,slope,planes,stamp:0}
+    const solid={x,z,x0,x1,z0,z1,top:h+rise,h,axis,slope,planes,bottom,stamp:0}
     for (let i=cell(x0);i<=cell(x1);i++) for(let j=cell(z0);j<=cell(z1);j++){
       const k=key(i,j)
       if(!this.cells.has(k)) this.cells.set(k,[])
@@ -81,7 +82,7 @@ export class World {
   floor(p) {
     let height=0
     for(const b of this.around(p.x,p.z,0)){
-      if(p.x>=b.x0&&p.x<=b.x1&&p.z>=b.z0&&p.z<=b.z1)
+      if(p.y>=b.bottom&&p.x>=b.x0&&p.x<=b.x1&&p.z>=b.z0&&p.z<=b.z1)
         height=Math.max(height,roofAt(b,p.x,p.z))
     }
     return height

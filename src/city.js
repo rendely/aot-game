@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {random} from './math.js'
-import {LIMIT} from './world.js'
+import {random,v} from './math.js'
+import {LIMIT,spawn} from './world.js'
 import {surfaces} from './surfaces.js'
 
 // Batch the static skyline by surface. Vertices are only shared within a
@@ -61,7 +61,13 @@ class CityMesh {
   }
 }
 
-export function buildCity(scene,world) {
+export const routes=[
+  {name:'Grand Avenue',start:spawn,hint:'Hold both hooks. Release the left to turn right.'},
+  {name:'East Viaduct',start:v(90,10,160),hint:'Aim low under the bridges. Dive with C.'},
+  {name:'West Ridge',start:v(-90,46,160),hint:'Dive from the ridge and catch a tower on the way down.'}
+]
+
+export function buildCity(scene,world,heights=false) {
   const m=new CityMesh(),rnd=random(86598)
   const pick=a=>a[Math.floor(rnd()*a.length)]
   const roofs=[0xd9613b,0xec824a,0xba4731,0xc45538,0xdb623e,0xbe523c,0xed7941,0xa44937,0x637785]
@@ -165,8 +171,37 @@ export function buildCity(scene,world) {
     const x=(Math.abs(i+.5)*43+3.5)*Math.sign(i+.5), z=j*44
     const dx=16.5, dz=17
     m.box(x,.012,z,37,.13,38,0xdcbe98,'road',5.6)
+    const east=heights&&(i===1||i===2)
+    const west=heights&&(i===-2||i===-3)
+    // Open square with high anchors at the far rim.
+    if(east&&(j===0||j===-1)){
+      m.plane(x,.1,z,43,44,0xe7d3ae,'stone',12,12)
+      const side=i===1?-1:1
+      if(j===-1)tower(x+side*11,z-11,i===1?51:38,i===2)
+      for(let n=-1;n<=1;n++)tree(x+side*16,z+n*12,8,true)
+      for(const d of [-1,1])pole(x+side*7,.1,z+13*d,1.5)
+      continue
+    }
     for(const sx of [-1,1]) for(const sz of [-1,1]){
       const a=x+sx*dx*.5,b=z+sz*dz*.5
+      if(east&&j>0&&Math.abs(a-90)<15){
+        house(a+(i===1?-2:2),b,12.3,16.5,18+Math.floor(rnd()*7),4,1)
+        continue
+      }
+      if(west&&j>=-2&&j<=4){
+        // Staggered spires beside stepped roofs and a narrow lane.
+        if(Math.abs(a+90)<15&&sz===1&&sx===(Math.abs(j)%2?1:-1)){
+          tower(a,b,41+Math.floor(rnd()*18),j===1)
+        }else{
+          house(a,b,15.8,16.3,11+Math.abs(j+1)*5+Math.floor(rnd()*3),4.2,sx>0?1:0)
+        }
+        continue
+      }
+      if(heights&&Math.abs(a)===33.25&&sz===-1&&
+          ((i===-1&&(j===0||j===-3))||(i===0&&(j===-2||j===-4)))){
+        tower(a,b,j===-3?53:41)
+        continue
+      }
       const near=Math.abs(a)<44&&b>35&&b<114
       const heroTower=i===0&&j===0&&sx===1&&sz===1
       const watch=(i===-1&&j===-1&&sx===-1&&sz===1)||(i===0&&j===-2&&sx===-1&&sz===1)
@@ -183,9 +218,43 @@ export function buildCity(scene,world) {
       const h=3.6+floors*3.14+rnd()*1.2
       house(a,b,dx-.3-rnd()*.7,dz-.3-rnd()*.65,h,3.55+rnd()*2.3,rnd()<.5?0:1)
     }
+    if(east||west)continue
     for(const s of [-1,1]){
       if(rnd()<.73)tree(x+s*17.85,z+(rnd()-.5)*29,6+rnd()*5,rnd()>.55)
       if(rnd()<.64)tree(x+(rnd()-.5)*29,z+s*18.2,5+rnd()*5,false)
+    }
+  }
+
+  if(heights){
+    for(const {start:{x,y,z}} of routes.slice(1)){
+      world.add(x,z+3,7,9,y)
+      m.box(x,y/2,z+3,7,y,9,cream,'stone',2.5)
+      m.box(x,y-.45,z+3,7.4,.44,9.4,wood)
+      m.plane(x,y+.02,z+3,7,9,copper,'tiles',2,2)
+      for(const side of [-1,1])pole(x+side*3,y,z+4,1.1)
+    }
+    for(const [z,h] of [[99,21],[54,18]]){
+      // The deck and stepped arch have undersides for hooks and collision.
+      const span=(x,width,bottom,top)=>{
+        world.add(x,z,width,5,top,0,0,bottom)
+        m.box(x,(top+bottom)/2,z,width,top-bottom,5,cream,'stone',2.4)
+        // House boxes only have a top. The arch is visible from below too.
+        if(bottom)m.face([[x-width/2,bottom,z-2.5],[x+width/2,bottom,z-2.5],
+          [x+width/2,bottom,z+2.5],[x-width/2,bottom,z+2.5]],cream,'stone',width/2.4,2,.72)
+      }
+      span(90,23,h,h+2)
+      for(const side of [-1,1]){
+        span(90+side*9.4,2.8,0,h)
+        for(let n=0;n<4;n++)span(90+side*(7.6-.8*n),.8,h-4+n,h)
+        m.box(90,h+1.8,z+side*2.5,23,.4,.35,copper)
+        m.box(90,h+.32,z+side*2.5,23,.35,.35,wood)
+        pole(90+side*7,h+2,z)
+        for(let n=-2;n<=2;n++)m.box(90+n*3,h+1,z+side*2.54,1.8,.52,.1,0xffbb29)
+      }
+    }
+    for(let n=-5;n<=5;n++)for(const s of [-1,1]){
+      m.plane(90+s*5.5,.12,7+n*28,.3,26,0xf4bd39)
+      m.plane(-90+s*3.2,.12,7+n*28,.3,26,0xf4bd39)
     }
   }
 
@@ -221,6 +290,8 @@ export function buildCity(scene,world) {
       }
     }
   }
+  // Physics-only route replays use the same deterministic layout without a GPU.
+  if(!scene)return
   m.finish(scene)
 
   const pennants=flags.map(([x,y,z,s],i)=>{

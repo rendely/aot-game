@@ -9,6 +9,13 @@ export class ChaseCamera {
   bank=0
   distance=5
   blend=0
+  lead=0
+  rise=0
+  impulse=0
+  reset(){
+    this.lead=this.rise=this.impulse=this.zoom=this.bank=0
+    this.distance=5
+  }
 
   update(f,pilot,dt,opening){
     const cam=this.camera
@@ -23,9 +30,16 @@ export class ChaseCamera {
     cam.fov=lerp(48,67+this.zoom,k)
     cam.updateProjectionMatrix()
     this.pivot.copy(f.pos).y+=1.57
-    const boom=4.65+this.zoom*.044
+    // Shift the boom, never the player's view angles. Both sights and hook
+    // rays still use the actual camera origin after the collision check.
+    const flow=f.settings.flow&&motion&&!opening
+    this.lead=damp(this.lead,flow?clamp(f.velocity.dot(f.right)*.045,-1.1,1.1):0,6,dt)
+    this.rise=damp(this.rise,flow?-.47*f.flow.arc:0,8,dt)
+    this.impulse=damp(this.impulse,flow?f.flow.boostKick*.95:0,22,dt)
+    const boom=4.65+this.zoom*.044+this.impulse
     this.offset.copy(f.look).multiplyScalar(-boom)
-    this.offset.y+=.72-(motion?f.landing*.26:0)
+    if(this.lead)this.offset.addScaledVector(f.right,this.lead)
+    this.offset.y+=.72+this.rise-(motion?f.landing*.26:0)
     const full=this.offset.length()
     this.offset.normalize()
     const ideal=f.world.cast(this.pivot,this.offset,full,null,.22)

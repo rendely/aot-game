@@ -5,11 +5,24 @@ import {makeSky} from './sky.js'
 import {Pilot} from './pilot.js'
 import {ChaseCamera} from './view.js'
 
-export function stage(canvas){
+export function stage(canvas,heights){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
-  const scene=new T.Scene(), world=new World(), chase=new ChaseCamera()
+  const scene=new T.Scene(), chase=new ChaseCamera()
   const sky=makeSky(scene,renderer)
-  const flags=buildCity(scene,world)
+  const districts=new Map()
+  let district
+  function selectDistrict(heights){
+    if(district)scene.remove(district.group)
+    if(!districts.has(heights)){
+      const group=new T.Group(),world=new World()
+      districts.set(heights,{group,world,flags:buildCity(group,world,heights)})
+    }
+    district=districts.get(heights)
+    scene.add(district.group)
+    renderer.shadowMap.needsUpdate=true
+    return district.world
+  }
+  selectDistrict(heights)
   const pilot=new Pilot(scene)
   const cam=chase.camera
   const resize=()=>{
@@ -19,12 +32,17 @@ export function stage(canvas){
   }
   resize()
   return {
-    renderer,world,cam,pilot,resize,
+    renderer,get world(){return district.world},selectDistrict,cam,pilot,resize,
+    resetCamera(f){
+      pilot.yaw=0
+      chase.reset()
+      chase.update(f,pilot,1,false)
+    },
     paint(f,t,dt,intro){
       pilot.update(f,t,dt,intro)
       chase.update(f,pilot,dt,intro)
       sky(t,cam)
-      flags(t)
+      district.flags(t)
       renderer.render(scene,cam)
     }
   }

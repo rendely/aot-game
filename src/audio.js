@@ -91,6 +91,10 @@ export class AudioEngine {
     }else if(key==='land'){
       play('sine',132,45,.215,.41)
       play('noise',1700,300,.205,.27)
-    }else if(key==='jump')play('noise',480,1650,.32,.33)
+    }else if(key==='jump'){
+      play('sine',164,46,.16,.37)
+      play('noise',540,3600,.32,.63)
+      play('noise',2700,740,.43,.31,.06)
+    }
   }
 }

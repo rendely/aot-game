@@ -1,6 +1,7 @@
 import { v, clamp, damp } from './math.js'
 import { LIMIT, roofAt, spawn } from './world.js'
 import { Flow } from './flow.js'
+import { SurfaceJump } from './jump.js'
 
 const RANGE=140, RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
@@ -46,6 +47,7 @@ export class Flight {
   hooks=[makeHook(-1),makeHook(1)]
   keys=new Set()
   flow=new Flow()
+  leap=new SurfaceJump()
 
   constructor(world,settings,sound,cameraPosition=this.origin){
     this.world=world
@@ -56,6 +58,7 @@ export class Flight {
   }
   reset(start=spawn){
     this.flow.reset()
+    this.leap.reset()
     this.pos.copy(start)
     this.velocity.set(0,0,0)
     this.keys.clear()
@@ -210,7 +213,8 @@ export class Flight {
     if(target.y>this.pos.y+REACH)return false
     anchor.pinned=true
     if(shared)a.pinned=b.pinned=true
-    this.sound.event('land')
+    this.leap.touchWall(this,anchor.object,anchor.normal.x,anchor.normal.z)
+    if(this.jump<=0)this.sound.event('land')
     return true
   }
 
@@ -220,8 +224,9 @@ export class Flight {
     this.velocity.set(0,0,0)
     this.pull.set(0,0,0)
     this.boosting=this.diving=this.grounded=false
-    this.jump=this.coyote=this.slideBrake=0
-    this.nearWall=.12
+    this.coyote=this.slideBrake=0
+    this.leap.rise=this.leap.pulse=0
+    this.nearWall=.14
     this.bank=damp(this.bank,0,14,dt)
   }
 
@@ -336,20 +341,16 @@ export class Flight {
     const dive=!boost&&(keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'))
     this.landing=damp(this.landing,0,10,dt)
     this.nearWall=Math.max(0,this.nearWall-dt)
-    this.jump-=dt
     this.coyote-=dt
+    this.leap.tick(dt,24*settings.gravity)
+    // Jump from an existing contact before held grapples can lift us off it.
+    this.leap.takeOff(this)
     if(settings.flow)this.flow.begin(this,dt)
     const hooked=this.cables(dt,dive,boost)
-    if(this.wallHook){
+    if(this.wallHook&&!this.leap.takeOff(this)){
       if(settings.flow)this.flow.reset()
       this.holdWall(dt)
       return
-    }
-    if(this.jump>0&&(this.coyote>0||this.nearWall>0)){
-      vel.y=this.nearWall?13.5:10.8
-      this.jump=this.coyote=this.nearWall=0
-      this.grounded=false
-      this.sound.event('jump')
     }
     const burstScale=settings.flow?this.flow.jet(this,boost,hooked):1
     if(boost&&!this.boosting){
@@ -372,17 +373,24 @@ export class Flight {
     }
     if(boost)vel.addScaledVector(this.boostDirection,BOOST_THRUST*dt*settings.boost)
     if(this.diving)vel.y-=36*dt*settings.boost
-    const total=vel.length()
     if(settings.flow){
-      this.flow.finish(this,dt,total,hooked)
+      this.flow.finish(this,dt,hooked)
     }else{
-      vel.multiplyScalar(Math.exp(-dt*(.045+total*.0016+Math.max(0,total-49)*.056)))
-      vel.clampLength(0,68)
       this.bank=damp(this.bank,clamp(this.pull.dot(right)*.014-lateral*.022,-1,1),5.5,dt)
     }
+    // The temporary upward impulse has its own speed budget. A fast jump
+    // should not trade horizontal velocity for height at the airspeed cap.
+    const rise=Math.min(this.leap.rise,Math.max(0,vel.y))
+    const total=Math.sqrt(Math.max(0,vel.lengthSq()-rise*rise))
+    const reward=settings.flow?this.flow.reward:0
+    const drag=(.045+total*.0016+Math.max(0,total-49-7*reward)*.056)*(1-.32*reward)
+    vel.multiplyScalar(Math.exp(-dt*drag)).clampLength(0,Math.hypot(68+6*reward,rise))
     this.previous.copy(pos)
     pos.addScaledVector(vel,dt)
     this.resolve(dt,hooked||boost)
+    // Consume an early tap on the exact landing tick, before slide friction.
+    this.leap.takeOff(this)
+    this.jump=Math.max(0,this.jump-dt)
   }
 
   resolve(dt,powered){
@@ -391,7 +399,14 @@ export class Flight {
     const nearby=world.around(p.x,p.z,1)
     for(const b of nearby){
       const x0=b.x0-RADIUS,x1=b.x1+RADIUS,z0=b.z0-RADIUS,z1=b.z1+RADIUS
-      if(p.x<=x0||p.x>=x1||p.z<=z0||p.z>=z1) continue
+      const dx=Math.max(x0-p.x,p.x-x1),dz=Math.max(z0-p.z,p.z-z1)
+      if(dx>=0||dz>=0){
+        // A pilot sliding straight down a face stays exactly on the boundary.
+        // Keep the kick available without renewing the saved impact speed.
+        if(b===this.leap.wall&&Math.max(dx,dz)<.001&&p.y+1.8>b.bottom&&
+            p.y<roofAt(b,clamp(p.x,b.x0,b.x1),clamp(p.z,b.z0,b.z1)))this.nearWall=.14
+        continue
+      }
       if(b.bottom&&old.y+1.8<=b.bottom+.001){
         if(p.y+1.8>b.bottom){p.y=b.bottom-1.8;u.y=Math.min(u.y,0)}
         continue
@@ -408,14 +423,14 @@ export class Flight {
 
       // Slide along the face. A direct powered impact redirects a fraction
       // of forward speed upward, allowing a vault or a wall jump.
-      const min=Math.min(p.x-x0,x1-p.x,p.z-z0,z1-p.z)
-      let impact=0
+      const nx=dx>=dz?(p.x<b.x?-1:1):0
+      const nz=dx<dz?(p.z<b.z?-1:1):0
+      this.leap.touchWall(this,b,nx,nz)
+      const impact=-(nx*u.x+nz*u.z)
       const speed=Math.hypot(u.x,u.z)
-      if(min===p.x-x0){p.x=x0; impact=u.x; u.x=Math.min(u.x,0)}
-      else if(min===x1-p.x){p.x=x1; impact=-u.x; u.x=Math.max(u.x,0)}
-      else if(min===p.z-z0){p.z=z0; impact=u.z; u.z=Math.min(u.z,0)}
-      else{p.z=z1; impact=-u.z; u.z=Math.max(u.z,0)}
-      this.nearWall=.12
+      if(nx)p.x=nx<0?x0:x1
+      else p.z=nz<0?z0:z1
+      if(impact>0){u.x+=nx*impact;u.z+=nz*impact}
       // A reel can pull us up or down the wall to its anchor.
       if(anchored)continue
       if(this.settings.flow&&speed>8&&impact>0){
@@ -441,12 +456,13 @@ export class Flight {
     if(p.y<=floor+snap&&u.y<=0){
       if(this.settings.flow)this.flow.impact()
       const speed=Math.hypot(u.x,u.z)
-      if(!this.grounded&&speed>=SLIDE_SPEED){
+      if(!this.grounded)this.leap.land(this)
+      if(!this.grounded&&this.jump<=0&&speed>=SLIDE_SPEED){
         const duration=clamp(speed/140,.14,.28)
         this.slideBrake=speed/duration
         this.sound.event('slide')
       }
-      if(!this.grounded&&u.y<-4){
+      if(!this.grounded&&this.jump<=0&&u.y<-4){
         this.landing=clamp(-u.y/32)
         this.sound.event('land')
       }

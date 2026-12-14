@@ -1,6 +1,7 @@
 import {routes} from './city.js'
 import {stage} from './stage.js'
 import {Flight} from './flight.js'
+import {JUMP_BUFFER} from './jump.js'
 import {Instruments} from './view.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
@@ -241,7 +242,7 @@ function init(){
     if(e.code==='KeyB'){setModel(!settings.flow);return}
     if(e.code==='KeyR'){restart(route);return}
     if(settings.heights&&/^Digit[123]$/.test(e.code)){restart(Number(e.code[5])-1);return}
-    if(e.code==='Space')flight.jump=.15
+    if(e.code==='Space')flight.jump=JUMP_BUFFER
     flight.keys.add(e.code)
   })
   document.addEventListener('keyup',e=>flight.keys.delete(e.code))

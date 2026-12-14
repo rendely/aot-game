@@ -175,7 +175,8 @@ export class Pilot {
     const sp=f.velocity.length(), feet=f.pos
     this.root.position.copy(feet)
     const wall=f.wallHook
-    const facing=wall?Math.atan2(wall.normal.x,wall.normal.z):sp>3?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
+    const moving=Math.hypot(f.velocity.x,f.velocity.z)>3
+    const facing=wall?Math.atan2(wall.normal.x,wall.normal.z):moving?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
     this.yaw=intro?.52:turn(this.yaw,facing,11,dt)
     this.root.rotation.y=this.yaw
     this.flight=damp(this.flight,f.grounded?0:1,11,dt)
@@ -185,6 +186,7 @@ export class Pilot {
     const fly=this.flight*(1-grip)*(1-slide),run=clamp(this.speed/8)*(1-this.flight)*(1-slide)
     const swing=f.settings.flow?f.flow.tension*fly:0
     const kick=swing*clamp(1-Math.abs(f.velocity.y)/10)
+    const leap=f.leap.pulse*(1-grip)*(1-slide)
     const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018-swing*.19,.12,1.31)
     this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
     this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
@@ -196,15 +198,16 @@ export class Pilot {
       hip.rotation.set(.11+.12*s+run*.78*stride+fly*(.38*s-.05),-.08*s,s*(.151+.062*fly))
       knee.rotation.x=-.173+run*Math.min(0,stride)*.86-fly*(.79-.162*s)-f.landing*.38
       hip.rotation.x+=slide*(s>0?.6:1.15)+grip*(.82+.06*s)
-      hip.rotation.x+=kick*(s>0?.48:.28)
-      knee.rotation.x+=kick*.39
+      hip.rotation.x+=kick*(s>0?.48:.28)+leap*(s>0?.96:-.4)
+      knee.rotation.x+=kick*.39+leap*(s>0?-.61:.48)
       knee.rotation.x-=slide*(s>0?.18:1.58)+grip*(1.05+.24*s)
     }
     for(const {shoulder,elbow,s} of this.arms){
       const aim=f.hooks[s===1?1:0].active
       shoulder.rotation.z=damp(shoulder.rotation.z,s*(.299+fly*(aim?.55:.36)),11,dt)
-      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84,12,dt)
-      elbow.rotation.x=.513+run*.55+fly*.148+grip*.77
+      const drive=aim?0:leap*(s>0?-.65:1.65)
+      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84+drive,12,dt)
+      elbow.rotation.x=.513+run*.55+fly*.148+grip*.77+leap*.45
     }
     for(const ribbon of this.ribbons)ribbon(t,fly,this.speed)
     const floor=f.world.floor(feet)

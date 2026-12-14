@@ -1,0 +1,167 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Flight} from '../src/flight.js'
+import {World} from '../src/world.js'
+import {JUMP_BUFFER} from '../src/jump.js'
+import {v} from '../src/math.js'
+
+const dt=1/120
+function pilot(flow=true){
+  const settings={flow,assist:false,chain:true,pull:1,boost:1,gravity:1}
+  const events=[]
+  const f=new Flight(new World(),settings,{event:name=>events.push(name)})
+  f.reset(v(0,0,0))
+  f.events=events
+  return f
+}
+function steps(f,n=1){
+  for(let i=0;i<n;i++)f.step(dt)
+}
+function jump(f){
+  f.jump=JUMP_BUFFER
+  steps(f)
+}
+function approach(f,y,u){
+  f.pos.y=y
+  f.velocity.copy(u)
+  f.grounded=false
+  f.coyote=0
+  f.basis()
+}
+
+for(const flow of [true,false]){
+  const model=flow?'Flow':'Classic'
+  test(model+' jumps clear a typical building from the street or rooftop',()=>{
+    for(const y of [0,20]){
+      const f=pilot(flow)
+      if(y)f.world.add(0,0,50,50,y)
+      f.reset(v(0,y,0))
+      jump(f)
+      assert.ok(!f.grounded&&f.velocity.y>30)
+      let top=y
+      for(let i=0;i<360&&!f.grounded;i++){steps(f);top=Math.max(top,f.pos.y)}
+      assert.ok(top-y>19&&top-y<22)
+      assert.equal(f.pos.y,y)
+      assert.equal(f.events.filter(e=>e==='jump').length,1)
+    }
+  })
+  test(model+' buffers a tap before landing and restores horizontal speed early in a slide',()=>{
+    for(const y of [0,20])for(const late of [false,true]){
+      const f=pilot(flow)
+      if(y)f.world.add(0,0,70,70,y)
+      approach(f,y+1.5,v(24,-12,-32))
+      if(!late)f.jump=JUMP_BUFFER
+      steps(f,15)
+      if(late){
+        assert.ok(f.slideBrake>0)
+        steps(f,12)
+        assert.ok(Math.hypot(f.velocity.x,f.velocity.z)<26)
+        jump(f)
+      }else assert.ok(!f.events.includes('slide'))
+      assert.ok(f.velocity.y>30&&!f.grounded&&!f.slideBrake)
+      assert.ok(f.velocity.x>23&&f.velocity.z< -31)
+      assert.ok(Math.abs(f.velocity.x/f.velocity.z+.75)<1e-6)
+    }
+  })
+}
+
+test('a bare wall reverses the impact and keeps lateral motion on all four faces',()=>{
+  for(const n of [v(1,0,0),v(-1,0,0),v(0,0,1),v(0,0,-1)]){
+    const f=pilot()
+    f.world.add(-n.x*12,-n.z*12,20,20,60)
+    const along=v(-n.z,0,n.x)
+    approach(f,14,n.clone().multiplyScalar(-36).addScaledVector(along,22))
+    jump(f)
+    steps(f,7)
+    assert.ok(f.velocity.dot(n)>35&&f.velocity.dot(along)>21&&f.velocity.y>32)
+    assert.equal(f.events.filter(e=>e==='jump').length,1)
+  }
+})
+
+function pin(count){
+  const f=pilot(),wall=f.world.add(0,-15,30,10,60)
+  approach(f,18,v(18,-2,-41))
+  f.pos.z=-9
+  f.basis()
+  for(let i=0;i<count;i++){
+    const h=f.hooks[i]
+    h.preview.set(count===1?0:h.side*5,f.origin.y,-10)
+    h.target=wall
+    f.keys.add(i?'Mouse2':'Mouse0')
+    f.fire(h)
+    h.age=h.travel
+  }
+  steps(f)
+  assert.ok(f.wallHook&&f.velocity.length()===0)
+  return f
+}
+
+test('Space kicks free of one or two held hooks, which stay detached until re-pressed',()=>{
+  for(const count of [1,2]){
+    const f=pin(count)
+    steps(f,10)
+    jump(f)
+    assert.ok(!f.wallHook&&f.velocity.y>33&&f.velocity.z>40&&f.velocity.x>17)
+    steps(f,14)
+    assert.ok(f.hooks.slice(0,count).every(h=>h.blocked&&!h.active))
+    f.keys.clear()
+    steps(f)
+    assert.ok(f.hooks.every(h=>!h.blocked))
+    f.keys.add('Mouse0')
+    steps(f)
+    assert.ok(f.hooks[0].active)
+  }
+})
+
+test('waiting on a wall gives a fresh kick without reviving a past impact',()=>{
+  const f=pin(2)
+  steps(f,180)
+  jump(f)
+  assert.ok(f.velocity.y>33&&f.velocity.z>12&&f.velocity.z<14)
+  assert.equal(f.velocity.x,0)
+})
+
+test('Space still works while sliding down a bare wall after the impact window',()=>{
+  const f=pilot()
+  f.world.add(0,-12,20,20,60)
+  approach(f,24,v(0,0,-36))
+  steps(f,64)
+  assert.ok(f.velocity.y<0&&f.leap.carry===0&&!f.grounded)
+  jump(f)
+  assert.ok(f.velocity.z>12&&f.velocity.z<14&&f.velocity.y>33)
+})
+
+test('after braking to a full stop there is no stored speed to recover',()=>{
+  const f=pilot()
+  approach(f,.02,v(45,-10,0))
+  steps(f,60)
+  assert.equal(f.velocity.x,0)
+  jump(f)
+  assert.equal(f.velocity.x,0)
+  assert.ok(f.velocity.y>31)
+})
+
+test('run and jump on the same frame works, but later taps cannot steer or double jump',()=>{
+  const f=pilot()
+  f.keys.add('KeyW')
+  jump(f)
+  assert.ok(f.velocity.z< -9)
+  f.keys.clear();f.keys.add('KeyD')
+  steps(f,36)
+  const before=f.velocity.y
+  jump(f)
+  steps(f,28)
+  assert.ok(f.velocity.y<before&&f.velocity.x===0)
+  assert.equal(f.events.filter(e=>e==='jump').length,1)
+  assert.equal(f.jump,0)
+})
+
+test('jump lift does not eat horizontal speed at the drag threshold',()=>{
+  const f=pilot()
+  f.velocity.x=57
+  jump(f)
+  assert.ok(f.velocity.x>56&&f.velocity.y>31)
+  assert.ok(f.leap.pulse>0)
+  f.reset()
+  assert.equal(f.leap.pulse+f.leap.rise+f.leap.carry,0)
+})

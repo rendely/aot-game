@@ -1,6 +1,6 @@
 # Updraft
 
-A desktop, third-person ODM movement prototype. The pilot, gear, buildings, sky and sound effects are original and generated locally. **Flow** movement and **Kestrel Heights** are the defaults. Choose **Classic** and **Kestrel District** on the menu to reproduce the previous build's flight and map.
+A desktop, third-person ODM movement prototype. The pilot, gear, buildings, sky and sound effects are original and generated locally. **Flow** movement and **Kestrel Heights** are the defaults. Choose **Classic** and **Kestrel District** for the original grappling model and map. Both models have the same power jump.
 
 ## Play
 
@@ -8,7 +8,9 @@ Open **index.html** directly in a desktop browser with WebGL 2. Click **Start fl
 
 From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Aim with the mouse and tap Shift to boost. In the air, only hooks and jets provide thrust. WASD works on solid ground.
 
-Keep a grapple held when you reach its wall to brace against it. Release to drop, or release and jump away. If both hooks brace you on the same face, release both to leave. Fast landings on roofs and streets start a short slide. Friction brings you to a stop before running resumes.
+Tap **Space** on a street, roof or wall to launch. A standing jump rises about 20 meters at default gravity. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
+
+A wall kick keeps your motion along the face and redirects inward speed away from it. Hold a grapple at its endpoint to brace. Release to drop, or tap Space to kick off even with both buttons down. Release and press the detached hooks again to fire. You can also kick off an unhooked wall while sliding down it.
 
 | Input | Action |
 | --- | --- |
@@ -16,7 +18,7 @@ Keep a grapple held when you reach its wall to brace against it. Release to drop
 | Left mouse or Q | Hold left hook |
 | Right mouse or E | Hold right hook |
 | WASD | Run on the ground or on rooftops |
-| Space | Jump from the ground or a wall |
+| Space | Power jump from streets, roofs or walls |
 | Shift | Boost along your swing in Flow. Free flight and Classic use 60° above horizontal |
 | C or Ctrl | Use downward jet thrust and suspend automatic reeling |
 | B | Switch between Flow and Classic in place |
@@ -54,6 +56,7 @@ Run `npm ci` with Node.js 20 or newer. Use `npm run build` to regenerate the off
 Run `node --test` for the movement, camera and collision suite. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive includes `Updraft-history.bundle`. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
 
 - `src/flight.js` handles cable selection, reeling, steering, gravity, ground movement and wall contact. The main loop steps physics at 120 Hz.
+- `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.
 - `src/world.js` holds the spatial grid, roof geometry and ray intersections. The collision shapes cover buildings, towers and walls. Small details such as trees, chimney pots, flags and roof trim are decorative.
 - `src/city.js`, `surfaces.js`, `sky.js` and `pilot.js` construct the scene.

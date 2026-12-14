@@ -169,7 +169,7 @@ export class Flow {
   impact(){
     this.cleanTime=this.reward=this.diveSpeed=this.releaseTime=this.nextCatch=0
   }
-  finish(f,dt,total,hooked){
+  finish(f,dt,hooked){
     const u=f.velocity, prev=this.incoming
     const speed=Math.hypot(u.x,u.z)
     const cross=prev.x*u.z-prev.z*u.x
@@ -188,9 +188,6 @@ export class Flow {
       }
       if(hooked||f.boosting)this.clearCorner(f,dt,speed)
     }
-    // Clean flight earns less drag and a higher soft limit. No free thrust.
-    const drag=(.045+total*.0016+Math.max(0,total-49-7*this.reward)*.056)*(1-.32*this.reward)
-    u.multiplyScalar(Math.exp(-dt*drag)).clampLength(0,68+6*this.reward)
   }
   clearCorner(f,dt,speed){
     if(speed<15)return

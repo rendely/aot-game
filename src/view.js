@@ -34,8 +34,9 @@ export class ChaseCamera {
     // rays still use the actual camera origin after the collision check.
     const flow=f.settings.flow&&motion&&!opening
     this.lead=damp(this.lead,flow?clamp(f.velocity.dot(f.right)*.045,-1.1,1.1):0,6,dt)
-    this.rise=damp(this.rise,flow?-.47*f.flow.arc:0,8,dt)
-    this.impulse=damp(this.impulse,flow?f.flow.boostKick*.95:0,22,dt)
+    const leap=motion&&!opening?f.leap.pulse:0
+    this.rise=damp(this.rise,(flow?-.47*f.flow.arc:0)-.48*leap,8,dt)
+    this.impulse=damp(this.impulse,Math.max(flow?f.flow.boostKick*.95:0,leap*.92),22,dt)
     const boom=4.65+this.zoom*.044+this.impulse
     this.offset.copy(f.look).multiplyScalar(-boom)
     if(this.lead)this.offset.addScaledVector(f.right,this.lead)
@@ -89,7 +90,7 @@ export class Instruments {
     p.clearRect(0,0,w,h)
     const speed=f.velocity.length()
     if(f.settings.motion){
-      const fast=clamp((speed-25)/28)
+      const fast=Math.max(clamp((speed-25)/28),f.leap.pulse)
       if(fast>0){
         p.save()
         p.translate(x,y);p.scale(x,y)
@@ -102,6 +103,34 @@ export class Instruments {
           p.beginPath();p.moveTo(r*dx,r*dy);p.lineTo((r+l)*dx,(r+l)*dy);p.stroke()
         }
         p.restore()
+      }
+      // Short, tapered speed lines travel with the pilot on takeoff. Project
+      // the actual jump so they trail a wall kick just as they do a high leap.
+      if(f.leap.pulse>0&&pilot.root.visible){
+        const pulse=f.leap.pulse
+        const center=this.temp.copy(f.pos)
+        center.y+=.85
+        this.project(center,cam,this.from)
+        this.project(center.addScaledVector(f.velocity,-.04),cam,this.to)
+        if(this.from.z>1&&this.to.z>.5){
+          p.save()
+          p.translate(this.from.x,this.from.y)
+          p.rotate(Math.atan2(this.to.y-this.from.y,this.to.x-this.from.x))
+          p.fillStyle='#fff7db'
+          const scale=h/Math.max(4,this.from.z)
+          for(let i=0;i<12;i++){
+            const [,shift,len,alpha]=this.streaks[i]
+            const tail=(.16+shift*.85-pulse*.5)*scale
+            const side=(i%2?1:-1)*(.24+len*.69)*scale
+            p.globalAlpha=pulse*(.33+.55*alpha)
+            p.beginPath()
+            p.moveTo(tail,side)
+            p.lineTo(tail+scale*.17,side+scale*.017)
+            p.lineTo(tail+scale*(.6+len),side*1.14)
+            p.fill()
+          }
+          p.restore()
+        }
       }
       if((f.boosting||f.diving)&&pilot.root.visible){
         for(const port of pilot.ports){

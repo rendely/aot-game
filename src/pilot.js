@@ -1,0 +1,207 @@
+import * as T from 'three'
+import { v, clamp, damp, turn, random } from './math.js'
+
+const navy=0x182b41, ink=0x111b2d, blue=0x2c4c63, leather=0x663822, seam=0xba7442,
+      gold=0xffb31b, yellow=0xffd63c, linen=0xe3d6b7, iron=0x435563, steel=0xa9bdc2,
+      brass=0xdd9a43, skin=0xe9a16e
+const materials=new Map()
+function mat(c){
+  if(!materials.has(c)) materials.set(c,new T.MeshLambertMaterial({color:c,flatShading:true,side:T.DoubleSide}))
+  return materials.get(c)
+}
+function place(parent,obj,x=0,y=0,z=0){
+  parent.add(obj); obj.position.set(x,y,z);return obj
+}
+const joint=(p,...a)=>place(p,new T.Group(),...a)
+const cube=new T.BoxGeometry(),orb=new T.IcosahedronGeometry(1,1)
+function box(p,c,x,y,z,w,h,d,rz=0,rx=0,ry=0){
+  const o=place(p,new T.Mesh(cube,mat(c)),x,y,z)
+  o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o
+}
+function ball(p,c,x,y,z,w,h,d){
+  const o=place(p,new T.Mesh(orb,mat(c)),x,y,z)
+  o.scale.set(w,h,d);return o
+}
+function taper(p,c,x,y,z,top,base,h,depth=1,n=8){
+  const o=place(p,new T.Mesh(new T.CylinderGeometry(top,base,h,n),mat(c)),x,y,z)
+  o.scale.z=depth;return o
+}
+function cord(p,c,a,b,r){
+  const dir=b.clone().sub(a),mid=a.clone().lerp(b,.5)
+  const o=taper(p,c,mid.x,mid.y,mid.z,r,r,dir.length(),1,6)
+  o.quaternion.setFromUnitVectors(v(0,1,0),dir.normalize())
+  return o
+}
+function rig(parent,s){
+  const p=joint(parent,s*.311,.027,.007)
+  p.rotation.set(-.175,.125*s,-.12*s)
+  box(p,ink,0,0,0,.205,.194,.742)
+  box(p,steel,0,.081,0,.215,.061,.76)
+  box(p,iron,0,-.077,0,.212,.057,.76)
+  for(const t of [-1,1])box(p,navy,0,0,.25*t,.227,.233,.052)
+  for(let i=0;i<5;i++)box(p,iron,s*.105,.005,.078*i-.135,.03,.085,.035,0,-.23)
+  const tank=taper(p,steel,0,.171,.034,.075,.075,.6,1,12)
+  tank.rotation.x=Math.PI/2
+  for(const u of [-.24,.24]){
+    taper(p,iron,0,.171,u,.085,.085,.043).rotation.x=Math.PI/2
+    ball(p,steel,0,.171,u*1.34,.074,.074,.06)
+  }
+  for(const [z,r,color] of [[.373,.104,ink],[.398,.081,brass],[.417,.057,iron],[.445,.04,ink]]){
+    taper(p,color,0,-.004,z,r,r,.042,1,12).rotation.x=Math.PI/2
+  }
+  box(p,brass,.086*s,.025,.316,.059,.082,.092)
+  for(const [x,r,c] of [[.116,.132,ink],[.136,.113,steel],[.149,.09,navy],[.158,.045,brass]])
+    taper(p,c,s*x,.093,-.21,r,r,.026,1,12).rotation.z=Math.PI/2
+  return joint(p,s*.174,.093,-.21)
+}
+
+function streamer(p,small){
+  const n=18
+  const g=new T.BufferGeometry()
+  const attr=new T.BufferAttribute(new Float32Array(3*(n+1)*2),3)
+  g.setAttribute('position',attr)
+  const idx=[]
+  for(let i=0;i<n*2;i+=2)idx.push(i,i+1,i+2,i+2,i+1,i+3)
+  g.setIndex(idx)
+  const cloth=place(p,new T.Mesh(g,mat(small?0xe88a17:0xffbf19)),.095,.638,.146)
+  cloth.frustumCulled=false
+  return (time,flying,speed)=>{
+    const length=(small?.94:1.53)+speed*.003
+    for(let i=0;i<=n;i++){
+      const u=i/n
+      const a=6*u-3.4*time+(small?.6:0),shape=Math.sin(u*3.7+time*1.6)
+      for(let j=0;j<2;j++){
+        const t=u-(i===n&&j?.045:0)
+        attr.setXYZ(i*2+j,
+          length*t*(1-.83*flying)+u*(.06*Math.sin(a)+.057*shape),
+          (small?-.055:.024)+t*(small?-.29:-.017)+.115*Math.sin(a)*u+.067*shape*u-(j-.5)*(small?.081:.14)*(1-.25*u)-flying*u*.39,
+          (.21+.99*flying)*t*length+.13*Math.sin(1.24*a)*t+(j-.5)*.135*Math.sin(4*u-time*2))
+      }
+    }
+    attr.needsUpdate=true
+    g.computeVertexNormals()
+  }
+}
+
+export class Pilot {
+  legs=[]
+  arms=[]
+  ports=[]
+  ribbons=[]
+  speed=0
+  flight=0
+  yaw=0
+  constructor(scene){
+    this.root=joint(scene)
+    const hips=this.hips=joint(this.root,0,.94,0)
+    const chest=this.chest=joint(hips)
+    const head=this.head=joint(chest,0,.665,0)
+    ball(hips,navy,0,.015,0,.23,.16,.164)
+    // Fitted flying jacket and short tails.
+    taper(chest,navy,0,.35,0,.285,.18,.534,.67)
+    taper(chest,blue,0,.545,0,.18,.284,.135,.67)
+    taper(chest,navy,0,.112,0,.201,.289,.262,.72)
+    taper(chest,leather,0,.142,0,.223,.228,.099,.78)
+    taper(chest,brass,0,.185,0,.229,.23,.019,.78)
+    box(chest,brass,0,.145,.173,.103,.062,.018)
+    box(chest,leather,0,.145,.188,.071,.037,.012)
+    for(const s of [-1,1]){
+      box(chest,leather,.183*s,.376,.109,.058,.432,.053,-.168*s)
+      box(chest,seam,.179*s,.343,.141,.061,.076,.018,-.168*s)
+      box(chest,brass,.179*s,.345,.156,.048,.044,.012,-.168*s)
+      box(chest,navy,.179*s,.345,.164,.032,.023,.01,-.168*s)
+      // The same three-feather device as the wordmark.
+      for(let i=0;i<3;i++)box(chest,i===0?yellow:0xf8f1d2,s*(.07-i*.012),.46-i*.052,.192-i*.006,.127-i*.022,.032,.015,.55*s)
+    }
+    for(const s of [-1,1]){
+      const hip=joint(hips,.129*s,0,0)
+      const knee=joint(hip,0,-.425,0)
+      this.legs.push({hip,knee,s})
+      taper(hip,linen,0,-.224,0,.117,.086,.43,1.07)
+      ball(hip,linen,0,-.397,0,.091,.098,.102)
+      taper(hip,leather,0,-.187,0,.121,.117,.057,1.05).rotation.z=.12*s
+      taper(hip,leather,0,-.307,0,.108,.107,.043,1.07)
+      box(hip,leather,.047*s,-.234,.095,.038,.371,.022,-.095*s)
+      box(hip,brass,.052*s,-.31,.109,.053,.046,.014)
+      taper(knee,0x452c2a,0,-.214,0,.096,.073,.382,1.08)
+      taper(knee,leather,0,-.09,0,.108,.095,.067,1.08)
+      taper(knee,leather,0,-.337,0,.089,.087,.05,1.14)
+      box(knee,seam,.044*s,-.201,.078,.022,.248,.018)
+      ball(knee,0x412926,0,-.405,-.049,.096,.099,.185)
+      box(knee,ink,0,-.475,-.044,.165,.04,.298)
+      this.ports.push(rig(hips,s))
+      const shoulder=joint(chest,.257*s,.512,0)
+      const elbow=joint(shoulder,0,-.303,0)
+      this.arms.push({shoulder,elbow,s})
+      ball(shoulder,blue,0,-.04,0,.119,.147,.122)
+      taper(shoulder,navy,0,-.18,0,.107,.079,.245)
+      taper(shoulder,seam,0,-.152,0,.11,.104,.037)
+      taper(shoulder,leather,0,-.187,0,.103,.1,.044)
+      ball(elbow,navy,0,-.01,0,.079,.083,.079)
+      taper(elbow,leather,0,-.148,0,.08,.062,.244)
+      for(const y of [-.068,-.246])taper(elbow,iron,0,y,0,.085,.081,.04)
+      ball(elbow,ink,0,-.319,0,.072,.101,.078)
+      cord(elbow,steel,v(0,-.292,.064),v(0,-.354,-.103),.019)
+    }
+    // Sculpted hair, wind-swept locks and a long, two-layer scarf.
+    taper(head,skin,0,.014,0,.117,.107,.18)
+    ball(head,skin,0,.181,-.035,.165,.207,.164)
+    ball(head,0x2b2026,0,.242,.006,.208,.215,.21)
+    for(const s of [-1,1]){
+      ball(head,skin,.158*s,.159,-.024,.033,.057,.032)
+      box(head,ink,.084*s,.185,-.176,.056,.016,.022,.1*s)
+    }
+    const r=random(56)
+    for(let i=0;i<24;i++){
+      const theta=i*2.4
+      const y=.12+r()*.24,rad=.142-(y-.24)**2
+      const tuft=taper(head,[0x2d212c,0x382427,0x241c26,0x482e2b][i%4],rad*Math.sin(theta),y,rad*Math.cos(theta),
+        .002,.086+r()*.03,.142+r()*.115,.84,5)
+      tuft.rotation.set(.8*Math.cos(theta)+.55,theta*.014,(y<.211?2.78:.29)-.96*Math.sin(theta))
+    }
+    for(let i=0;i<3;i++){
+      const collar=taper(chest,[0xd57417,gold,yellow][i],0,.594+i*.04,0,.205,.225,.087,.93,10)
+      collar.rotation.z=(i-1)*.139
+    }
+    ball(chest,gold,.111,.641,.147,.099,.083,.08)
+    this.ribbons=[streamer(chest,true),streamer(chest,false)]
+    this.shadow=new T.Mesh(new T.CircleGeometry(.42,20),new T.MeshBasicMaterial({color:0x191533,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide}))
+    scene.add(this.shadow)
+  }
+
+  update(f,t,dt,intro){
+    const sp=f.velocity.length(), feet=f.pos
+    this.root.position.copy(feet)
+    const facing=sp>3?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
+    this.yaw=intro?.52:turn(this.yaw,facing,11,dt)
+    this.root.rotation.y=this.yaw
+    this.flight=damp(this.flight,f.grounded?0:1,11,dt)
+    this.speed=damp(this.speed,sp,9,dt)
+    const fly=this.flight,run=clamp(this.speed/8)*(1-fly)
+    const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018,.12,1.31)
+    this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18
+    this.hips.rotation.set(-lean*.71,0,-f.bank*fly*.55)
+    this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34
+    this.head.rotation.x=.06+lean*.46-f.pitch*.35
+    this.head.rotation.y=intro?-.21+.084*Math.sin(.82*t):clamp(Math.sin(f.yaw-this.yaw),-.7,.7)
+    for(const {hip,knee,s} of this.legs){
+      const stride=Math.sin(f.runCycle)*s
+      hip.rotation.set(.11+.12*s+run*.78*stride+fly*(.38*s-.05),-.08*s,s*(.151+.062*fly))
+      knee.rotation.x=-.173+run*Math.min(0,stride)*.86-fly*(.79-.162*s)-f.landing*.38
+    }
+    for(const {shoulder,elbow,s} of this.arms){
+      const aim=f.hooks[s===1?1:0].active
+      shoulder.rotation.z=damp(shoulder.rotation.z,s*(.299+fly*(aim?.55:.36)),11,dt)
+      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4),12,dt)
+      elbow.rotation.x=.513+run*.55+fly*.148
+    }
+    for(const ribbon of this.ribbons)ribbon(t,fly,this.speed)
+    const floor=f.world.floor(feet)
+    const gap=Math.max(0,feet.y-floor)
+    this.shadow.visible=gap<9
+    this.shadow.material.opacity=.33/(1+.8*gap)
+    this.shadow.position.set(feet.x,floor+(intro?.134:.032),feet.z)
+    this.shadow.rotation.x=-Math.PI*.5
+    this.shadow.scale.set(1.25,1,1)
+  }
+}

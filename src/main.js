@@ -1,0 +1,248 @@
+import {stage} from './stage.js'
+import {Flight} from './flight.js'
+import {Instruments} from './view.js'
+import {AudioEngine} from './audio.js'
+import {clamp} from './math.js'
+
+const $=id=>document.getElementById(id)
+const defaults={sensitivity:1,pull:1,boost:1,gravity:1,assist:true,chain:true,markers:true,motion:true,sound:true}
+const settings={...defaults}
+try{
+  const saved=JSON.parse(localStorage.getItem('updraft.v1'))
+  for(const key of Object.keys(defaults)){
+    if(typeof saved?.[key]===typeof defaults[key]){
+      settings[key]=typeof defaults[key]==='number'?clamp(saved[key],.25,2.5):saved[key]
+    }
+  }
+}catch{}
+function save(){
+  try{localStorage.setItem('updraft.v1',JSON.stringify(settings))}catch{}
+}
+function soundIcon(){
+  $('sound').setAttribute('aria-pressed',String(settings.sound))
+  $('sound').title=settings.sound?'Mute sound (M)':'Enable sound (M)'
+}
+function options(){
+  $('options').replaceChildren()
+  soundIcon()
+  for(const [key,label,min,max] of [
+    ['sensitivity','Mouse sensitivity',.25,2.5],['pull','Hook pull',.4,1.8],
+    ['boost','Boost thrust',.4,1.8],['gravity','Gravity',.4,1.6],
+    ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
+  ]){
+    const row=document.createElement('label')
+    row.textContent=label
+    const input=document.createElement('input')
+    if(min){
+      row.className='range'
+      const readout=document.createElement('output')
+      Object.assign(input,{type:'range',min,max,step:.05,value:settings[key]})
+      readout.textContent=settings[key].toFixed(2)+'×'
+      input.oninput=()=>{
+        settings[key]=Number(input.value)
+        readout.textContent=settings[key].toFixed(2)+'×'
+        save()
+      }
+      row.append(readout)
+    }else{
+      row.className='toggle'
+      input.type='checkbox'
+      input.checked=settings[key]
+      input.onchange=()=>{settings[key]=input.checked;save()}
+    }
+    row.append(input)
+    $('options').append(row)
+  }
+}
+function init(){
+  const canvas=$('view')
+  const game=stage(canvas)
+  const sound=new AudioEngine(settings)
+  const flight=new Flight(game.world,settings,sound)
+  const hud=new Instruments($('hud'))
+  let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
+  let dirty=true
+  let animationTime=0,gameTime=0,accumulator=0,prev=performance.now(),timer
+  const step=1/120
+  const resize=()=>{
+    dirty=true
+    game.resize()
+    hud.resize(innerWidth,innerHeight)
+  }
+  window.addEventListener('resize',resize)
+  resize()
+  options()
+  function notice(message){
+    $('notice').textContent=message
+    $('notice').style.opacity=1
+    clearTimeout(timer)
+    timer=setTimeout(()=>$('notice').style.opacity=0,2850)
+  }
+  function toggleSound(){
+    settings.sound=!settings.sound
+    save()
+    soundIcon()
+    if(playing)notice(settings.sound?'Sound on':'Sound off')
+  }
+  function fullscreen(){
+    const el=document.documentElement
+    const request=el.requestFullscreen||el.webkitRequestFullscreen
+    const exit=document.exitFullscreen||document.webkitExitFullscreen
+    if(document.fullscreenElement||document.webkitFullscreenElement)exit?.call(document)
+    else request?.call(el)?.catch(()=>{})
+  }
+  function panel(id){
+    $('controls').hidden=id!=='controls'
+    $('settings').hidden=id!=='settings'
+    $('panel').showModal()
+  }
+  $('guide').onclick=()=>panel('controls')
+  $('tune').onclick=()=>panel('settings')
+  $('close').onclick=()=>$('panel').close()
+  $('panel').onclick=e=>{
+    const r=$('panel').getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close()
+  }
+  $('sound').onclick=toggleSound
+  $('defaults').onclick=()=>{Object.assign(settings,defaults);save();options()}
+  $('full').onclick=fullscreen
+  if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true
+
+  function enter(fallback){
+    if(playing)return
+    waiting=false
+    playing=true
+    intro=false
+    freeCursor=fallback
+    prev=performance.now()
+    $('menu').hidden=true
+    $('inflight').hidden=false
+    document.body.className='flying'
+    if(fallback){
+      document.body.style.cursor='crosshair'
+      notice('Mouse capture unavailable. Move to the screen edges to turn. Esc pauses.')
+    }
+  }
+  function pause(){
+    waiting=false
+    if(!playing)return
+    playing=false
+    locked=false
+    freeCursor=false
+    flight.keys.clear()
+    flight.jump=0
+    if(document.pointerLockElement===canvas)document.exitPointerLock()
+    $('menu').hidden=false
+    $('inflight').hidden=true
+    $('start').querySelector('span').textContent='Resume flight'
+    $('notice').style.opacity=0
+    document.body.className='paused'
+    document.body.style.cursor=''
+    hud.ctx.clearRect(0,0,innerWidth,innerHeight)
+    sound.update(flight,false)
+  }
+  function fallback(){
+    if(waiting)enter(true)
+  }
+  function launch(){
+    if(playing||waiting||$('panel').open)return
+    waiting=true
+    try{sound.wake()}catch{sound.ctx=null}
+    if(!canvas.requestPointerLock){fallback();return}
+    try{
+      const result=canvas.requestPointerLock()
+      if(result?.catch)result.catch(fallback)
+    }catch{fallback()}
+  }
+  $('start').onclick=launch
+  document.addEventListener('pointerlockchange',()=>{
+    if(document.pointerLockElement===canvas){
+      if(!waiting&&!playing){document.exitPointerLock();return}
+      locked=true
+      enter(false)
+    }else if(locked)pause()
+  })
+  document.addEventListener('pointerlockerror',fallback)
+  window.addEventListener('blur',pause)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+  document.addEventListener('contextmenu',e=>{if(playing)e.preventDefault()})
+  let cursorX=0,cursorY=0
+  document.addEventListener('mousemove',e=>{
+    if(!playing)return
+    cursorX=e.clientX/innerWidth*2-1
+    cursorY=e.clientY/innerHeight*2-1
+    if(!locked)return
+    const scale=.00213*settings.sensitivity
+    flight.yaw-=e.movementX*scale
+    flight.pitch=clamp(flight.pitch-e.movementY*scale,-1.24,1.23)
+  })
+  document.addEventListener('mousedown',e=>{
+    if(!playing)return
+    e.preventDefault()
+    flight.keys.add('Mouse'+e.button)
+  })
+  document.addEventListener('mouseup',e=>flight.keys.delete('Mouse'+e.button))
+  document.addEventListener('keydown',e=>{
+    if(e.metaKey||e.altKey||$('panel').open)return
+    if(!e.repeat&&e.code==='KeyM'){toggleSound();return}
+    if(!e.repeat&&e.code==='KeyF'){fullscreen();return}
+    if(!playing){
+      if(!e.repeat&&e.code==='Enter'&&document.activeElement.tagName!=='BUTTON')launch()
+      return
+    }
+    if(e.code==='Escape'){pause();return}
+    if(['Tab','Space','ControlLeft','ControlRight'].includes(e.code))e.preventDefault()
+    if(e.repeat)return
+    if(e.code==='KeyR'){
+      flight.reset()
+      game.pilot.yaw=0
+      hud.jets.length=0
+      notice('Back on the starting roof')
+      return
+    }
+    if(e.code==='Space')flight.jump=.15
+    flight.keys.add(e.code)
+  })
+  document.addEventListener('keyup',e=>flight.keys.delete(e.code))
+
+  const speed=$('speed').querySelector('strong')
+  function frame(now){
+    if(!playing&&!dirty&&(!intro||now-prev<1000/31)){
+      requestAnimationFrame(frame)
+      return
+    }
+    dirty=false
+    const dt=Math.min(.066,Math.max(0,(now-prev)/1000))
+    prev=now
+    if(playing){
+      if(freeCursor){
+        const edge=n=>Math.sign(n)*clamp((Math.abs(n)-.085)/.915)**1.32
+        flight.yaw-=edge(cursorX)*dt*3.44*settings.sensitivity
+        flight.pitch=clamp(flight.pitch-edge(cursorY)*dt*2.4*settings.sensitivity,-1.24,1.23)
+      }
+      accumulator+=dt
+      while(accumulator>=step){
+        flight.step(step)
+        accumulator-=step
+      }
+      gameTime+=dt
+      sound.update(flight,true)
+    }
+    if(playing||intro)animationTime+=dt
+    game.paint(flight,animationTime,(playing||intro)?dt:0,intro)
+    if(playing){
+      hud.draw(flight,game.cam,game.pilot,gameTime,dt)
+      const value=Math.round(flight.velocity.length()*3.6)
+      if(speed.textContent!==String(value))speed.textContent=value
+      $('hints').style.opacity=gameTime<10?'1':'0'
+    }
+    requestAnimationFrame(frame)
+  }
+  frame(performance.now())
+  $('loading').hidden=true
+  $('menu').hidden=false
+}
+try{init()}catch(error){
+  console.error(error)
+  $('loading').textContent='Unable to load the 3D scene. Open in a desktop browser with WebGL 2 enabled.'
+}

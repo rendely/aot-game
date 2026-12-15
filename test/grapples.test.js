@@ -15,7 +15,7 @@ function rig(assist=false){
   return flight
 }
 
-test('sights default to 8 degrees either side of the view while aiming up or down',()=>{
+test('sights default to 15 degrees either side of the view while aiming up or down',()=>{
   const f=rig()
   for(const pitch of [-1.2,0,.8,1.2]){
     f.yaw=.85
@@ -23,8 +23,8 @@ test('sights default to 8 degrees either side of the view while aiming up or dow
     f.basis()
     for(const h of f.hooks){
       near(h.aim.length(),1)
-      near(h.aim.angleTo(f.look),8*Math.PI/180)
-      near(h.aim.dot(f.right),h.side*Math.sin(8*Math.PI/180))
+      near(h.aim.angleTo(f.look),15*Math.PI/180)
+      near(h.aim.dot(f.right),h.side*Math.sin(15*Math.PI/180))
     }
   }
 })
@@ -86,20 +86,21 @@ test('assist follows a widened sight and never crosses center at the narrowest s
 for(const assist of [false,true]){
   test('both sights hit distinct points on a distant wall with assist '+assist,()=>{
     const f=rig(assist)
+    f.settings.grappleRange=140
     const wall=f.world.add(0,-121,110,2,60)
     for(const h of f.hooks){
       f.acquire(h)
       assert.equal(h.target,wall)
       assert.ok(h.preview.distanceTo(f.origin)>86)
-      near(h.preview.x,h.side*(120+4.65)*Math.tan(8*Math.PI/180))
+      near(h.preview.x,h.side*(120+4.65)*Math.tan(15*Math.PI/180))
       near(h.preview.y,f.sight.y)
       near(h.preview.z,-120)
     }
   })
 
-  test('anchors beyond 140 m are rejected with assist '+assist,()=>{
+test('anchors beyond 100 m are rejected with assist '+assist,()=>{
     const f=rig(assist)
-    f.world.add(0,-142,120,2,60)
+    f.world.add(0,-102,120,2,60)
     for(const h of f.hooks){
       f.acquire(h)
       assert.equal(h.target,null)
@@ -112,6 +113,8 @@ test('custom reach limits both direct shots and assisted catches in both models'
     for(const assist of [false,true]){
       const f=rig(assist)
       f.settings.flow=flow
+      f.settings.grappleAngle=16
+      f.basis()
       // The offset wall is outside the right sight and requires the assist fan.
       const wall=assist?f.world.add(55,-181,12,2,90):f.world.add(0,-181,90,2,90)
       const right=f.hooks[1]

@@ -7,7 +7,7 @@ import {ChaseCamera} from '../src/view.js'
 import {v} from '../src/math.js'
 
 const dt=1/120
-const options={flow:true,assist:true,chain:true,pull:1,boost:1,gravity:1,motion:true}
+const options={flow:true,flowCurve:'ramp',grappleRange:140,grappleAngle:16,assist:true,chain:true,pull:1,boost:1,gravity:1,motion:true}
 const silent={event(){}}
 function rig(world=new World(),settings={}){
   const f=new Flight(world,{...options,...settings},silent)

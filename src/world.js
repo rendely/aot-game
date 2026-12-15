@@ -52,9 +52,11 @@ export class World {
   cast(p,dir,limit,hit,margin=0) {
     let nearest=limit, object=null
     const xEnd=p.x+dir.x*limit, zEnd=p.z+dir.z*limit
-    const xMin=Math.min(p.x,xEnd)-margin,xMax=Math.max(p.x,xEnd)+margin
-    const zMin=Math.min(p.z,zEnd)-margin,zMax=Math.max(p.z,zEnd)+margin
-    const yMin=Math.min(p.y,p.y+dir.y*limit)-margin
+    // A negative margin shrinks solids, never the segment's grid bounds.
+    const pad=Math.max(0,margin)
+    const xMin=Math.min(p.x,xEnd)-pad,xMax=Math.max(p.x,xEnd)+pad
+    const zMin=Math.min(p.z,zEnd)-pad,zMax=Math.max(p.z,zEnd)+pad
+    const yMin=Math.min(p.y,p.y+dir.y*limit)-pad
     ++this.stamp
     for(let i=cell(xMin);i<=cell(xMax);i++) for(let j=cell(zMin);j<=cell(zMax);j++){
       const list=this.cells.get(key(i,j))

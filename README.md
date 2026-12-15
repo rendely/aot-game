@@ -10,6 +10,8 @@ From the starting roof, hold both mouse buttons to launch along the avenue. Rele
 
 Tap **Shift** while grappling to switch each held hook to a swing. The cable stops reeling, goes slack as you move closer and catches you at full extension. Letting go of Shift cuts the jet but keeps the swing. Release and fire a hook again without Shift to restore its pull. Each hook works independently in both movement models.
 
+Each cable can bend around **one edge**. Hook a rooftop from above, tap Shift, then drop past the lip while holding the hook. The cable slides along the edge as you move. The part lying on the roof uses up some of your swing length. Swing back into view of the anchor and the line straightens automatically. Release to reel the hook back around the edge.
+
 Tap **Space** on a street or roof for a short jump. At default gravity, a standing jump rises about 1.45 meters. Press **WASD** and Space together from rest to take a small step into the jump. Above 7 m/s of horizontal speed, the jump gets progressively stronger, reaching full power at 16 m/s. Falling straight down adds no power.
 
 At speed, Space alone keeps your horizontal momentum and adds lift. Hold **WASD** at takeoff for a directional push with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
@@ -53,19 +55,19 @@ For a fast catch, try **Flow**, **High → low**, and **1.00× Hook pull** on We
 
 | Grapple acceleration | Reel response | Best for |
 | --- | --- | --- |
-| Constant | Holds the selected pull from contact onward | Predictable pulls and sustained climbs. Classic default. |
+| Constant | Holds the selected pull from contact onward | Predictable pulls and sustained climbs. Default for both models. |
 | High → low | Starts at 175% of the selected pull and eases to 75% over 0.5 seconds | Catching a fall or chaining short taps |
-| Low → high | Ramps from zero to the selected pull in 0.2 seconds | A softer entry into a swing. Flow default. |
+| Low → high | Ramps from zero to the selected pull in 0.2 seconds | A softer entry into a swing. |
 
 Each hook starts its own curve when it connects, including after an automatic transfer. Curves scale reel speed and motor force. Actual acceleration also depends on cable angle, tension, speed and gravity. Flow and Classic remember their curves separately and share the Hook pull slider.
 
 - **Aim assist** looks for a nearby visible surface on the same side if a sight misses. Flow considers your velocity, aim, likely path and nearby corners. Turn it off to use only the exact point under each sight.
-- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. Swinging after a boost keeps the same anchor even with auto-chain on. Obstructed and overextended cables still disconnect. A wall hold stays attached until release.
+- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. A single wrapped hook stays attached as you pass the bend. With both reels active, auto-chain can transfer a powered hook as you pass its bend. Swinging after a boost keeps the same anchor even with auto-chain on. A cable can still disconnect if it needs a second bend or exceeds its range. A wall hold stays attached until release.
 - **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
 - **Grapple speed** controls both launch and return, from 80 to 1,000 m/s in 10 m/s steps. At the default 350 m/s, a 70 m shot takes 0.20 s each way if you stand still. Try 150 m/s for a more visible delay. The hook pulls only after contact. Release at any time to stop pulling and bring the hook back from its current position. Press and hold again during return to fire as soon as it reaches the rig. The two hooks operate independently.
 - **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
-- **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 16° (8° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
-- **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults resets the range to 140 m and the pull, boost and gravity multipliers to 1.00×.
+- **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 30° (15° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
+- **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults sets grapple range to 100 m, hook pull to 1.65×, boost to 2.55×, gravity to 1.60× and sensitivity to 1.80×. Aim assist and auto-chain are off by default.
 - **Jump bias** sets the ratio of horizontal push to upward lift when you hold WASD. The default is 70% direction and 30% up. Move left for height or right for a flatter, faster launch, from 0% to 90% direction. Try 50% to cross a wide gap between level roofs. The new push adds to your existing motion, so jumping against your travel slows you down. Wall kicks always push clear of the wall.
 - **Wall rebound** controls how much of your speed into the wall comes back outward. At the default 15%, a head-on approach at 40 m/s gives you 6 m/s outward and about 41 m/s upward with Space alone. At 0% you get just enough push to clear the wall. At 100% you get the original full bounce. Flow and Classic share this setting.
 - **Camera roll, speed zoom & trails** also controls Flow's look-ahead, swing framing and boost camera lag. The mouse controls aim throughout.
@@ -77,6 +79,7 @@ Run `npm ci` with Node.js 20 or newer. Use `npm run build` to regenerate the off
 Run `node --test` for the movement, camera and collision suite. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive includes `Updraft-history.bundle`. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
 
 - `src/flight.js` handles cable selection, reeling, steering, gravity, ground movement and wall contact. The main loop steps physics at 120 Hz.
+- `src/rope.js` finds a sliding bend on the collision geometry and verifies both segments have a clear path.
 - `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.
 - `src/world.js` holds the spatial grid, roof geometry and ray intersections. The collision shapes cover buildings, towers and walls. Small details such as trees, chimney pots, flags and roof trim are decorative.

@@ -2,9 +2,10 @@ import { v, clamp, damp } from './math.js'
 import { LIMIT, roofAt, spawn } from './world.js'
 import { Flow } from './flow.js'
 import { JUMP_BUFFER, SurfaceJump } from './jump.js'
+import { Rope } from './rope.js'
 
-export const DEFAULT_GRAPPLE_RANGE=140
-export const DEFAULT_GRAPPLE_ANGLE=16
+export const DEFAULT_GRAPPLE_RANGE=100
+export const DEFAULT_GRAPPLE_ANGLE=30
 export const DEFAULT_GRAPPLE_SPEED=350
 const RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
@@ -15,8 +16,8 @@ const GROUND_BURST=Math.hypot(5.7,10),AIR_BURST=Math.hypot(5.7,3)
 const FAN=[0,-.05,.065,.15,.26,.42,.62,.88]
 
 // Each reel starts its curve on contact, independently of projectile travel
-// and the other reel. Keep the old Flow ramp and Classic drive as defaults.
-export const curveDefaults={flowCurve:'ramp',classicCurve:'constant'}
+// and the other reel. Both movement models default to constant acceleration.
+export const curveDefaults={flowCurve:'constant',classicCurve:'constant'}
 export const curveKey=settings=>settings.flow?'flowCurve':'classicCurve'
 export function pullScale(curve,seconds){
   if(curve==='ramp')return clamp(seconds/.2)
@@ -31,6 +32,8 @@ const makeHook = side => ({
   side, active:false, held:false, blocked:false, age:0, cooldown:0,
   target:null, aim:v(), point:v(), preview:v(), dir:v(), length:0, hit:{}, last:null,
   launch:v(),tip:v(),returning:false,caught:false,
+  rope:new Rope(),
+  get pivot(){return this.rope.edge?this.rope.bend:this.point},
   normal:v(),roof:false,pinned:false,swing:false
 })
 const holdsRoof=(h,b)=>h.roof&&h.object===b&&h.caught&&h.held
@@ -94,8 +97,11 @@ export class Flight {
     this.runCycle=0
     this.nearWall=0
     this.aimTimer=0
-    for(const h of this.hooks) Object.assign(h,{active:false,held:false,blocked:false,pinned:false,swing:false,
-      caught:false,returning:false,target:null,age:0,cooldown:0,last:null})
+    for(const h of this.hooks){
+      h.rope.clear()
+      Object.assign(h,{active:false,held:false,blocked:false,pinned:false,swing:false,
+        caught:false,returning:false,target:null,age:0,cooldown:0,last:null})
+    }
     this.basis()
   }
 
@@ -202,6 +208,7 @@ export class Flight {
   }
 
   fire(h,boost=false){
+    h.rope.clear()
     h.swing||=boost
     h.active=true
     h.age=0
@@ -217,8 +224,21 @@ export class Flight {
   }
 
   retract(h,dt){
-    // Chase the moving rig from the actual tip, including mid-shot releases.
-    const step=this.grappleSpeed*dt
+    // Spend one travel budget across both legs, even on the tick the tip
+    // rounds the edge. A moving rig can also unwrap the line mid-return.
+    let step=this.grappleSpeed*dt
+    const rope=h.rope
+    rope.route(this.world,this.origin,h.tip)
+    if(rope.edge){
+      if(rope.tail>step+1e-8){
+        h.tip.lerp(rope.bend,step/rope.tail)
+        rope.tail-=step
+        return
+      }
+      step=Math.max(0,step-rope.tail)
+      h.tip.copy(rope.bend)
+      rope.clear()
+    }
     const remaining=h.tip.distanceTo(this.origin)
     if(remaining>step+1e-8){
       h.tip.lerp(this.origin,step/remaining)
@@ -259,7 +279,7 @@ export class Flight {
 
   catchWall(){
     const [a,b]=this.hooks
-    const ready=h=>h.caught&&h.normal.lengthSq()>0
+    const ready=h=>h.caught&&!h.rope.edge&&h.normal.lengthSq()>0
     const left=ready(a),right=ready(b)
     if(!left&&!right)return false
     const nearerRight=right&&(!left||this.origin.distanceToSquared(b.point)<this.origin.distanceToSquared(a.point))
@@ -327,9 +347,14 @@ export class Flight {
       if(h.pinned)continue
       const arrived=h.age+1e-10>=h.travel
       if(!h.caught)h.tip.lerpVectors(h.launch,h.point,arrived?1:h.age/h.travel)
-      const dir=h.dir.subVectors(h.point,origin)
-      const distance=Math.max(dir.length(),.001)
-      dir.multiplyScalar(1/distance)
+      // Only the part already paid out can catch on an edge. Keep the
+      // actual hook fixed and use the first leg for all forces at the rig.
+      const landing=this.approachingRoof(h)
+      const routed=h.rope.route(this.world,origin,h.tip)
+      const dir=h.dir.subVectors(h.pivot,origin)
+      const near=Math.max(dir.length(),.001)
+      const distance=near+h.rope.tail
+      dir.multiplyScalar(1/near)
       // Latch per held input, even during travel. Lock at the actual span
       // on contact or boost, ignoring any stored stretch in the winch.
       if(boost&&!h.swing){
@@ -339,13 +364,12 @@ export class Flight {
       const radial=vel.dot(dir)
       // A sideways catch needs time to turn us before auto-chain takes over.
       const passed=!h.swing&&h.age>h.travel+.32&&dir.dot(forward)<-.15&&radial< -Math.max(4,speed*.25)
+      // Keep a solo wrap until release. In a chain the other reel can
+      // carry the pilot onward after flying past the bend.
+      const transfer=settings.chain&&passed&&(!h.rope.edge||hooks.every(line=>line.active))
       const close=distance<=REACH
-      // Crossing the anchor or losing sight of it over the same ridge
-      // shouldn't break a roof approach. Other obstacles still cut the line.
-      const landing=this.approachingRoof(h)
-      const occluded=(scan||close)&&this.world.cast(origin,dir,distance,h.hit)<distance-.32&&
-        !(landing&&h.hit.object===h.object)
-      if((close&&!h.roof&&!h.normal.lengthSq())||distance>range+6||occluded||(settings.chain&&passed&&!close&&!landing)){
+      const occluded=!routed&&!(landing&&h.rope.hit.object===h.object)
+      if((close&&!h.roof&&!h.normal.lengthSq())||distance>range+6||occluded||(transfer&&!close&&!landing)){
         this.detach(h,true)
         continue
       }
@@ -382,13 +406,13 @@ export class Flight {
     for(const h of hooks){
       if(!h.caught)continue
       if(h.swing){this.swingCount++;continue}
-      const dir=h.dir,distance=origin.distanceTo(h.point),radial=vel.dot(dir)
+      const dir=h.dir,near=origin.distanceTo(h.pivot),distance=near+h.rope.tail,radial=vel.dot(dir)
       tension++
       if(speed>2){
         // Signed lateral fraction. Shorter lines turn faster, with a cap
         // near the anchor. Opposing hooks cancel each other's rotation.
         const side=(vel.x*dir.z-vel.z*dir.x)/speed
-        angularSpeed+=side*clamp(speed/distance,.95,5)
+        angularSpeed+=side*clamp(speed/near,.95,5)
       }
       const motor=settings.pull*pullScale(curve,h.age-h.travel+dt)
       strongest=Math.max(strongest,motor)
@@ -432,14 +456,15 @@ export class Flight {
       let corrected=false
       for(const h of this.hooks){
         if(!h.swing||!h.active||!h.caught||h.pinned)continue
-        offset.subVectors(pos,h.point)
+        offset.subVectors(pos,h.pivot)
         offset.y+=RIG_HEIGHT
         const distance=offset.length()
-        if(distance<=h.length)continue
+        const radius=Math.max(0,h.length-h.rope.tail)
+        if(distance<=radius)continue
         offset.multiplyScalar(1/distance)
-        pos.addScaledVector(offset,h.length-distance)
+        pos.addScaledVector(offset,radius-distance)
         velocity.addScaledVector(offset,-Math.max(0,velocity.dot(offset)))
-        if(distance-h.length>1e-6)corrected=true
+        if(distance-radius>1e-6)corrected=true
       }
       if(!corrected)break
     }

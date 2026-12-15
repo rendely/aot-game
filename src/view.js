@@ -165,10 +165,17 @@ export class Instruments {
         const port=pilot.ports[i].getWorldPosition(this.temp)
         this.project(port,cam,this.from)
         const ax=this.from.x,ay=this.from.y
-        const bend=reel.caught?0:Math.min(24,Math.hypot(bx-ax,by-ay)*.15)
         p.beginPath()
         p.moveTo(ax,ay)
-        p.quadraticCurveTo((ax+bx)*.5+reel.side*bend,(ay+by)*.5+bend+2,bx,by)
+        if(reel.rope.edge){
+          const pivot=this.project(reel.rope.bend,cam,this.temp)
+          p.lineTo(pivot.x,pivot.y)
+          if(pivot.z>0)p.lineTo(bx,by)
+        }else{
+          const bend=reel.caught?0:Math.min(24,Math.hypot(bx-ax,by-ay)*.15)
+          p.quadraticCurveTo((ax+bx)*.5+reel.side*bend,(ay+by)*.5+bend+2,bx,by)
+        }
+        p.lineJoin='round'
         p.lineWidth=2.9;p.strokeStyle='#122131e8';p.stroke()
         p.lineWidth=1;p.strokeStyle='#f1e6cb';p.stroke()
       }

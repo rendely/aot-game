@@ -64,8 +64,8 @@ export class Flow {
     if(a.dir.dot(f.right)>=0||b.dir.dot(f.right)<=0)return
     const speed=velocity.dot(forward)
     if(speed<18||speed<velocity.length()*.78)return
-    const h=a.point.dot(forward)<b.point.dot(forward)?a:b
-    const delta=this.sample.subVectors(h.point,origin)
+    const h=a.pivot.dot(forward)<b.pivot.dot(forward)?a:b
+    const delta=this.sample.subVectors(h.pivot,origin)
     // Start the transfer earlier for slower hooks so the other reel can
     // carry the pilot through the return trip and the next launch.
     const lead=clamp(f.grappleRange/f.grappleSpeed,LEAD,.45)
@@ -91,7 +91,7 @@ export class Flow {
       a.dir.dot(f.right)<0&&b.dir.dot(f.right)>0
     this.sideBefore=f.velocity.dot(f.right)
     this.high=-Infinity
-    for(const h of f.hooks)if(driven(h))this.high=Math.max(this.high,h.point.y)
+    for(const h of f.hooks)if(driven(h))this.high=Math.max(this.high,h.pivot.y)
   }
   redirect(f,dt,diving,strongest){
     const {velocity:u,right}=f

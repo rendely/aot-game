@@ -5,7 +5,7 @@ import { JUMP_BUFFER, SurfaceJump } from './jump.js'
 import { Rope } from './rope.js'
 
 export const DEFAULT_GRAPPLE_RANGE=100
-export const DEFAULT_GRAPPLE_ANGLE=30
+export const DEFAULT_GRAPPLE_ANGLE=20
 export const DEFAULT_GRAPPLE_SPEED=350
 const RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
@@ -14,6 +14,10 @@ const BOOST_ANGLE=60*Math.PI/180
 const BOOST_THRUST=Math.hypot(36,19)
 const GROUND_BURST=Math.hypot(5.7,10),AIR_BURST=Math.hypot(5.7,3)
 const FAN=[0,-.05,.065,.15,.26,.42,.62,.88]
+// Treat the street as a flat roof for cable contact only. Adding a solid
+// to the world would also block camera, sight, and rope clearance casts.
+const EDGE=LIMIT+5
+const STREET={x:0,z:0,x0:-EDGE,x1:EDGE,z0:-EDGE,z1:EDGE,top:0,slope:0}
 
 // Each reel starts its curve on contact, independently of projectile travel
 // and the other reel. Both movement models default to constant acceleration.
@@ -32,6 +36,11 @@ const makeHook = side => ({
   side, active:false, held:false, blocked:false, age:0, cooldown:0,
   target:null, aim:v(), point:v(), preview:v(), dir:v(), length:0, hit:{}, last:null,
   launch:v(),tip:v(),returning:false,caught:false,
+  targetNode:null,node:null,local:v(),napeAim:false,
+  follow(){
+    this.node.localToWorld(this.point.copy(this.local))
+    if(this.caught)this.tip.copy(this.point)
+  },
   rope:new Rope(),
   get pivot(){return this.rope.edge?this.rope.bend:this.point},
   normal:v(),roof:false,pinned:false,swing:false
@@ -43,8 +52,8 @@ const holdsRoof=(h,b)=>h.roof&&h.object===b&&h.caught&&h.held
 function classifyAnchor(h,origin){
   const {normal:n,point:p,object:b}=h
   n.set(0,0,0)
-  h.roof=!!b&&Math.abs(p.y-roofAt(b,p.x,p.z))<.001
-  if(!b||h.roof)return
+  h.roof=!h.node&&!!b&&Math.abs(p.y-roofAt(b,p.x,p.z))<.001
+  if(!b||h.node||h.roof)return
   if(Math.abs(p.x-b.x0)<.001&&origin.x<b.x0)n.x=-1
   else if(Math.abs(p.x-b.x1)<.001&&origin.x>b.x1)n.x=1
   else if(Math.abs(p.z-b.z0)<.001&&origin.z<b.z0)n.z=-1
@@ -71,11 +80,13 @@ export class Flight {
   flow=new Flow()
   leap=new SurfaceJump()
 
-  constructor(world,settings={},sound,cameraPosition=this.origin){
+  constructor(world,settings={},sound,camera=this.origin,combat=null){
     this.world=world
+    this.combat=combat
     this.settings=settings
     this.sound=sound
-    this.sight=cameraPosition
+    this.camera=camera.isCamera?camera:null
+    this.sight=this.camera?.position??camera
     this.reset()
   }
   reset(start=spawn){
@@ -100,9 +111,14 @@ export class Flight {
     for(const h of this.hooks){
       h.rope.clear()
       Object.assign(h,{active:false,held:false,blocked:false,pinned:false,swing:false,
-        caught:false,returning:false,target:null,age:0,cooldown:0,last:null})
+        caught:false,returning:false,target:null,object:null,node:null,targetNode:null,napeAim:false,age:0,cooldown:0,last:null})
     }
     this.basis()
+  }
+
+  rigPosition(out){
+    out.copy(this.pos).y+=RIG_HEIGHT
+    return out
   }
 
   basis(){
@@ -112,7 +128,7 @@ export class Flight {
     this.look.y=Math.sin(this.pitch)
     // Gas follows horizontal heading independently of grapple aim.
     this.boostDirection.copy(this.forward).multiplyScalar(Math.cos(BOOST_ANGLE)).setY(Math.sin(BOOST_ANGLE))
-    this.origin.copy(this.pos).y+=RIG_HEIGHT
+    this.rigPosition(this.origin)
     // Offset perpendicular to the view so pitching up keeps the V open.
     const spread=Math.tan((this.settings.grappleAngle??DEFAULT_GRAPPLE_ANGLE)*Math.PI/360)
     for(const h of this.hooks)h.aim.copy(this.look).addScaledVector(this.right,h.side*spread).normalize()
@@ -121,15 +137,49 @@ export class Flight {
   get grappleRange(){return this.settings.grappleRange??DEFAULT_GRAPPLE_RANGE}
   get grappleSpeed(){return this.settings.grappleSpeed??DEFAULT_GRAPPLE_SPEED}
 
+  sightHit(origin,dir,range,hit){
+    hit.node=null
+    let distance=this.world.cast(origin,dir,range,hit)
+    if(dir.y<0){
+      const floor=-origin.y/dir.y
+      if(floor>=0&&floor<distance&&Math.abs(origin.x+floor*dir.x)<=EDGE&&Math.abs(origin.z+floor*dir.z)<=EDGE){
+        distance=floor
+        hit.object=STREET
+      }
+    }
+    if(this.settings.titans&&this.combat){
+      for(const t of this.combat.titans)if(t.hp)distance=t.body.cast(t,origin,dir,distance,hit)
+    }
+    return distance
+  }
+
+  preferNape(h,replace=false){
+    if(!this.settings.assist||!this.settings.titans||!this.camera||!this.combat)return false
+    const titan=this.combat.aimNape(this)
+    if(!titan)return false
+    // Both hooks can converge on the mark, regardless of the V angle.
+    // Don't auto-chain a line to the Titan it's already pulling toward.
+    if(replace&&h.object===titan)return true
+    h.target=titan
+    h.napeAim=true
+    h.targetNode=titan.body.neck
+    h.preview.copy(titan.body.nape)
+    return true
+  }
+
   acquire(h,replace=false) {
     const {world,origin,sight,ray,forward,right,pitch}=this
     const range=this.grappleRange
     h.target=null
+    h.targetNode=null
+    h.napeAim=false
+    if(this.preferNape(h,replace))return
     // Aim from the camera through this reel's sight. Check actual reach
     // and visibility from the rig so a nearby roof can still block a shot.
-    const t=world.cast(sight,h.aim,range+sight.distanceTo(origin),h.hit)
+    const t=this.sightHit(sight,h.aim,range+sight.distanceTo(origin),h.hit)
     if(h.hit.object){
       h.preview.copy(sight).addScaledVector(h.aim,t)
+      if(h.hit.object===STREET)h.preview.y=0
       ray.subVectors(h.preview,origin)
       const distance=ray.length()
       if((!this.settings.flow||h.preview.y>=0)&&distance<=range&&distance>=(this.settings.assist?5.2:2.5)&&
@@ -137,6 +187,7 @@ export class Flight {
          (!replace||(!this.settings.assist&&h.hit.object!==h.object&&ray.dot(forward)>12))&&
          world.cast(origin,ray.normalize(),distance)>=distance-.08){
         h.target=h.hit.object
+        h.targetNode=h.hit.node
         return
       }
     }
@@ -198,6 +249,7 @@ export class Flight {
       h.last=h.object
       h.active=false
       h.caught=false
+      h.node=null
       h.returning=true
       h.cooldown=automatic?.055:0
       h.blocked=automatic&&!this.settings.chain
@@ -214,6 +266,8 @@ export class Flight {
     h.age=0
     h.object=h.target
     h.point.copy(h.preview)
+    h.node=h.targetNode
+    if(h.node)h.node.worldToLocal(h.local.copy(h.point))
     classifyAnchor(h,this.origin)
     h.launch.copy(this.origin)
     h.tip.copy(this.origin)
@@ -248,17 +302,23 @@ export class Flight {
     h.returning=false
     // Flow can choose a replacement before retraction. Check it again
     // from the new position, or look for a fresh target.
-    if(h.target){
+    if(h.target&&!h.targetNode){
       const ray=this.ray.subVectors(h.preview,this.origin)
       const distance=ray.length()
       if(distance>=2.5&&distance<=this.grappleRange&&ray.dot(this.look)>0&&ray.dot(this.right)*h.side>0&&
          this.world.cast(this.origin,ray.normalize(),distance)>=distance-.08)return
     }
-    this.acquire(h)
+    if(!this.combat?.dash)this.acquire(h)
   }
 
   get wallHook(){return this.hooks.find(h=>h.pinned&&!h.roof)}
   get roofHook(){return this.hooks.find(h=>h.pinned&&h.roof)}
+
+  jumpOnContact(){
+    if(!this.keys.has('Space')||!this.hooks.some(h=>h.active&&h.held))return false
+    this.jump=JUMP_BUFFER
+    return true
+  }
 
   approachingRoof(h){
     if(!h.roof)return false
@@ -300,6 +360,7 @@ export class Flight {
     anchor.pinned=true
     if(shared)a.pinned=b.pinned=true
     this.leap.touchWall(this,anchor.object,anchor.normal.x,anchor.normal.z)
+    this.jumpOnContact()
     if(this.jump<=0)this.sound.event('land')
     return true
   }
@@ -339,14 +400,31 @@ export class Flight {
       h.cooldown-=dt
       if(h.returning){this.retract(h,dt);continue}
       if(!h.active){
-        if(scan||pressed) this.acquire(h)
-        if(down&&!h.blocked&&h.cooldown<=0&&h.target) this.fire(h,boost)
+        const ready=down&&!h.blocked&&h.cooldown<=0
+        if(scan||pressed||(h.targetNode&&down&&!h.blocked))this.acquire(h)
+        // A queued transfer may have picked a wall before the mark entered view.
+        else if(ready)this.preferNape(h)
+        if(ready&&h.target)this.fire(h,boost)
         if(!h.active) continue
       }
       h.age+=dt
       if(h.pinned)continue
-      const arrived=h.age+1e-10>=h.travel
-      if(!h.caught)h.tip.lerpVectors(h.launch,h.point,arrived?1:h.age/h.travel)
+      let arrived=h.age+1e-10>=h.travel
+      if(h.node){
+        if(!settings.titans||!h.object.hp||!this.combat.titans.includes(h.object)){
+          this.detach(h,true)
+          continue
+        }
+        // Seek a moving point at the selected hook speed. Start the winch
+        // curve on actual arrival, even if the target ran toward the shot.
+        h.follow()
+        const remaining=h.tip.distanceTo(h.point),step=this.grappleSpeed*dt
+        arrived=h.caught||remaining<=step
+        if(arrived){
+          h.tip.copy(h.point)
+          if(!h.caught)h.travel=h.age
+        }else h.tip.lerp(h.point,step/remaining)
+      }else if(!h.caught)h.tip.lerpVectors(h.launch,h.point,arrived?1:h.age/h.travel)
       // Only the part already paid out can catch on an edge. Keep the
       // actual hook fixed and use the first leg for all forces at the rig.
       const landing=this.approachingRoof(h)
@@ -369,7 +447,23 @@ export class Flight {
       const transfer=settings.chain&&passed&&(!h.rope.edge||hooks.every(line=>line.active))
       const close=distance<=REACH
       const occluded=!routed&&!(landing&&h.rope.hit.object===h.object)
-      if((close&&!h.roof&&!h.normal.lengthSq())||distance>range+6||occluded||(transfer&&!close&&!landing)){
+      // A moving anchor releases at arm's length. Space turns that contact
+      // into a kick, without pinning the pilot to an animated body.
+      if(h.node&&arrived&&!occluded){
+        const n=this.offset
+        if(this.keys.has('Space')&&h.object.body.contact(origin,.85,n)){
+          n.y=0
+          if(n.lengthSq()<.01)n.copy(forward).negate()
+          n.normalize()
+          this.jumpOnContact()
+          this.leap.touchWall(this,h.object,n.x,n.z)
+          this.leap.takeOff(this)
+          continue
+        }
+        if(distance<.8){this.detach(h,true);continue}
+      }
+      const finished=close&&!h.node&&!h.roof&&!h.normal.lengthSq()&&!this.keys.has('Space')
+      if(finished||distance>range+6||occluded||(transfer&&!close&&!landing)){
         this.detach(h,true)
         continue
       }
@@ -496,9 +590,60 @@ export class Flight {
     this.runCycle+=Math.min(10,Math.hypot(vel.x,vel.z))*1.25*dt
   }
 
+  dashClear(origin,nape){
+    // Sweep the shoulders and head as well as the center ray. Feet can skim
+    // a roof, but a low bridge must prevent the sight from turning gold.
+    const dir=this.ray.subVectors(nape,origin),distance=dir.length()
+    this.offset.copy(origin).y+=1.8-RIG_HEIGHT-RADIUS
+    return this.world.cast(this.offset,dir.normalize(),distance,null,RADIUS-.001)>=distance
+  }
+
+  beginDash(direction,speed,duration){
+    for(const h of this.hooks){
+      this.detach(h,true)
+      h.target=h.targetNode=null
+      h.swing=h.napeAim=false
+    }
+    this.flow.reset()
+    this.leap.reset()
+    this.slideBrake=this.jump=this.coyote=this.landing=this.nearWall=this.bank=this.swingCount=0
+    this.grounded=this.diving=false
+    this.pull.set(0,0,0)
+    this.boosting=true
+    this.boostDirection.copy(direction)
+    this.velocity.copy(direction).multiplyScalar(speed)
+    this.sound.event('dash',0,duration)
+  }
+
+  moveDash(direction,travel,dt){
+    this.previous.copy(this.pos)
+    this.pos.addScaledVector(direction,travel)
+    this.boostDirection.copy(direction)
+    this.velocity.copy(direction).multiplyScalar(travel/dt)
+    // A clear center ray can still graze a roof or the bottom of a bridge.
+    // Use the ordinary body collision response and interrupt a blocked rush.
+    this.offset.copy(this.pos)
+    this.resolve(dt,false)
+    this.rigPosition(this.origin)
+    for(const h of this.hooks)if(h.returning)this.retract(h,dt)
+    // Skim a launch roof until the feet clear its lip. Any correction
+    // sideways or down means the pilot hit a wall or an overhead span.
+    return this.pos.x===this.offset.x&&this.pos.z===this.offset.z&&this.pos.y>=this.offset.y
+  }
+
+  endDash(){
+    this.boosting=false
+    this.jump=0
+    this.aimTimer=0
+    this.velocity.set(0,0,0)
+    this.basis()
+  }
+
   step(dt){
     const {velocity:vel,pos,right,keys,settings}=this
     this.basis()
+    // Combat moves the pilot once the Titan's neck has been posed this tick.
+    if(this.combat?.dash)return
     const boost=keys.has('ShiftLeft')||keys.has('ShiftRight')
     const dive=!boost&&(keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'))
     this.landing=damp(this.landing,0,10,dt)
@@ -552,15 +697,16 @@ export class Flight {
     this.previous.copy(pos)
     pos.addScaledVector(vel,dt)
     if(this.swingCount)this.constrainSwing()
-    this.resolve(dt,powered||boost)
-    // Consume an early tap on the exact landing tick, before slide friction.
-    this.leap.takeOff(this)
+    const surface=this.resolve(dt,powered||boost)
+    // Jump before slide friction. Even a hook still flying to the landing
+    // surface must release so it can't reel us back down mid-jump.
+    this.leap.takeOff(this,surface)
     this.jump=Math.max(0,this.jump-dt)
   }
 
   resolve(dt,powered){
     const {pos:p,previous:old,velocity:u,world}=this
-    let floor=0,roofContact=null
+    let floor=0,surface=STREET,roofContact=null
     const nearby=world.around(p.x,p.z,1)
     for(const b of nearby){
       const x0=b.x0-RADIUS,x1=b.x1+RADIUS,z0=b.z0-RADIUS,z1=b.z1+RADIUS
@@ -573,7 +719,11 @@ export class Flight {
         continue
       }
       if(b.bottom&&old.y+1.8<=b.bottom+.001){
-        if(p.y+1.8>b.bottom){p.y=b.bottom-1.8;u.y=Math.min(u.y,0)}
+        if(p.y+1.8>b.bottom){
+          p.y=b.bottom-1.8
+          if(this.jumpOnContact())this.leap.ceiling(this,b)
+          else u.y=Math.min(u.y,0)
+        }
         continue
       }
       const x=clamp(p.x,b.x0,b.x1),z=clamp(p.z,b.z0,b.z1)
@@ -588,6 +738,7 @@ export class Flight {
         if(!contact&&vault&&p.y<roof-.12)u.y=Math.max(4,u.y)
         if(roof>floor||(roof===floor&&contact)){
           floor=roof
+          surface=b
           roofContact=contact?b:null
         }
         continue
@@ -597,6 +748,7 @@ export class Flight {
       // of forward speed upward, allowing a vault or a wall jump.
       const nx=dx>=dz?(p.x<b.x?-1:1):0
       const nz=dx<dz?(p.z<b.z?-1:1):0
+      if(!this.nearWall||this.leap.wall!==b)this.jumpOnContact()
       this.leap.touchWall(this,b,nx,nz)
       const impact=-(nx*u.x+nz*u.z)
       const speed=Math.hypot(u.x,u.z)
@@ -624,23 +776,23 @@ export class Flight {
       if(u[axis]*sign>0) u[axis]*=-.35
     }
     if(p.y>92){p.y=92;u.y=Math.min(0,u.y)}
+    if(!floor&&!this.grounded&&p.y<=0&&this.hooks.some(h=>holdsRoof(h,STREET)))roofContact=STREET
     const snap=this.grounded?Math.max(.12,Math.hypot(u.x,u.z)*dt*1.05):0
     if(roofContact||(p.y<=floor+snap&&u.y<=0)){
       if(this.settings.flow)this.flow.impact()
       if(roofContact){
         this.nearWall=0
         for(const h of this.hooks)if(holdsRoof(h,roofContact))h.pinned=true
-        // A held jump may have outlasted the normal tap buffer.
-        if(this.keys.has('Space'))this.jump=JUMP_BUFFER
       }
+      if(!this.grounded||roofContact)this.jumpOnContact()
       const speed=Math.hypot(u.x,u.z)
       if(!this.grounded)this.leap.land(this)
-      if(!roofContact&&!this.grounded&&this.jump<=0&&speed>=SLIDE_SPEED){
+      if(!this.combat?.dash&&!roofContact&&!this.grounded&&this.jump<=0&&speed>=SLIDE_SPEED){
         const duration=clamp(speed/140,.14,.28)
         this.slideBrake=speed/duration
         this.sound.event('slide')
       }
-      if(!this.grounded&&this.jump<=0&&u.y<-4){
+      if(!this.combat?.dash&&!this.grounded&&this.jump<=0&&u.y<-4){
         this.landing=clamp(-u.y/32)
         this.sound.event('land')
       }
@@ -649,6 +801,7 @@ export class Flight {
       this.grounded=true
       this.coyote=.11
       if(roofContact&&this.jump<=0)this.holdRoof(dt)
+      return surface
     }else{
       if(p.y<floor) p.y=floor
       this.grounded=false

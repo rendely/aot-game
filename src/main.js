@@ -3,13 +3,14 @@ import {stage} from './stage.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED} from './flight.js'
 import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
+import {DEFAULT_TURN_TIME,HEARTS} from './combat.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
-  grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:2.55,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gravity:1.6,assist:false,chain:false,markers:true,motion:true,sound:true}
+  grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
+  gravity:1.6,assist:true,chain:false,markers:true,motion:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -21,6 +22,7 @@ const fields=[
   ['grappleAngle','Grapple V angle',4,80,1],
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
+  ['turnTime','Titan 180° turn time',.5,8,.1],
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
@@ -29,7 +31,7 @@ try{
   for(const key of Object.keys(curveDefaults)){
     if(typeof saved?.[key]==='string'&&Object.hasOwn(curveHints,saved[key]))settings[key]=saved[key]
   }
-  for(const [key,,min,max] of [...fields,['sound'],['flow'],['heights']]){
+  for(const [key,,min,max] of [...fields,['sound'],['flow'],['heights'],['titans']]){
     if(typeof saved?.[key]===typeof defaults[key]){
       settings[key]=typeof defaults[key]==='number'?clamp(saved[key],min,max):saved[key]
     }
@@ -64,6 +66,7 @@ function options(){
         const value=settings[key]
         if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
         else if(key==='wallRebound')readout.textContent=value+'%'
+        else if(key==='turnTime')readout.textContent=value.toFixed(1)+' s'
         else if(key==='grappleSpeed')readout.textContent=value+' m/s'
         else if(key==='grappleRange')readout.textContent=value+' m'
         else if(key==='grappleAngle'){
@@ -104,11 +107,13 @@ function options(){
 function init(){
   const canvas=$('view')
   const game=stage(canvas,settings.heights)
+  const {combat}=game
   const sound=new AudioEngine(settings)
-  const flight=new Flight(game.world,settings,sound,game.cam.position)
+  const flight=new Flight(game.world,settings,sound,game.cam,combat)
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
   let route=0,dirty=true
+  let shownHearts
   let animationTime=0,gameTime=0,accumulator=0,prev=performance.now(),timer
   const step=1/120
   const resize=()=>{
@@ -125,6 +130,15 @@ function init(){
     clearTimeout(timer)
     timer=setTimeout(()=>$('notice').style.opacity=0,2850)
   }
+  function showHealth(){
+    if(shownHearts===combat.hearts)return
+    shownHearts=combat.hearts
+    $('hearts').setAttribute('aria-valuenow',String(shownHearts))
+    $('hearts').setAttribute('aria-valuetext',shownHearts+' of '+HEARTS+' hearts')
+    for(let i=1;i<=HEARTS;i++)$('heart'+i).setAttribute('class',i>shownHearts?'lost':'')
+    $('down').hidden=!combat.defeated
+    if(!intro)$('start').querySelector('span').textContent=combat.defeated?'Restart route':'Resume flight'
+  }
   function labels(){
     showCurve()
     $('flow').setAttribute('aria-pressed',String(settings.flow))
@@ -133,6 +147,11 @@ function init(){
     $('districtName').textContent=settings.heights?'Kestrel Heights':'Kestrel District'
     $('mode').textContent=settings.flow?'Flow':'Classic'
     $('routeKeys').hidden=!settings.heights
+    $('titans').setAttribute('aria-pressed',String(settings.titans))
+    $('titans').textContent=settings.titans?'Titans on':'Titans off'
+    $('cutHint').hidden=!settings.titans
+    $('hearts').hidden=!settings.titans
+    showHealth()
   }
   function setModel(enabled){
     settings.flow=enabled
@@ -143,6 +162,8 @@ function init(){
   }
   function restart(i){
     route=i
+    combat.reset()
+    showHealth()
     flight.reset(routes[i].start)
     game.resetCamera(flight)
     hud.jets.length=0
@@ -161,6 +182,14 @@ function init(){
   }
   $('flow').onclick=()=>setModel(true)
   $('classic').onclick=()=>setModel(false)
+  $('titans').onclick=()=>{
+    settings.titans=!settings.titans
+    if(combat.dash)flight.endDash()
+    combat.reset()
+    dirty=true
+    labels()
+    save()
+  }
   for(const choice of document.getElementsByName('curve')){
     choice.onchange=()=>{
       settings[curveKey(settings)]=choice.value
@@ -199,6 +228,7 @@ function init(){
   $('defaults').onclick=()=>{
     district(defaults.heights)
     Object.assign(settings,defaults)
+    dirty=true
     setModel(defaults.flow)
     options()
   }
@@ -207,6 +237,7 @@ function init(){
 
   function enter(fallback){
     if(playing)return
+    if(combat.defeated)restart(route)
     waiting=false
     playing=true
     intro=false
@@ -228,10 +259,11 @@ function init(){
     freeCursor=false
     flight.keys.clear()
     flight.jump=0
+    combat.queued=false
     if(document.pointerLockElement===canvas)document.exitPointerLock()
     $('menu').hidden=false
     $('inflight').hidden=true
-    $('start').querySelector('span').textContent='Resume flight'
+    $('start').querySelector('span').textContent=combat.defeated?'Restart route':'Resume flight'
     $('notice').style.opacity=0
     document.body.className='paused'
     document.body.style.cursor=''
@@ -265,7 +297,7 @@ function init(){
   document.addEventListener('contextmenu',e=>{if(playing)e.preventDefault()})
   let cursorX=0,cursorY=0
   document.addEventListener('mousemove',e=>{
-    if(!playing)return
+    if(!playing||combat.defeated)return
     cursorX=e.clientX/innerWidth*2-1
     cursorY=e.clientY/innerHeight*2-1
     if(!locked)return
@@ -274,25 +306,30 @@ function init(){
     flight.pitch=clamp(flight.pitch-e.movementY*scale,-1.24,1.23)
   })
   document.addEventListener('mousedown',e=>{
-    if(!playing)return
+    if(!playing||combat.defeated)return
     e.preventDefault()
     flight.keys.add('Mouse'+e.button)
   })
   document.addEventListener('mouseup',e=>flight.keys.delete('Mouse'+e.button))
   document.addEventListener('keydown',e=>{
-    if(e.metaKey||e.altKey||$('panel').open)return
+    if(e.metaKey||$('panel').open)return
+    if(e.altKey){
+      if(!e.repeat&&e.code==='Enter'){e.preventDefault();fullscreen()}
+      return
+    }
     if(!e.repeat&&e.code==='KeyM'){toggleSound();return}
-    if(!e.repeat&&e.code==='KeyF'){fullscreen();return}
     if(!playing){
       if(!e.repeat&&e.code==='Enter'&&!document.activeElement.matches('button,select,input'))launch()
       return
     }
     if(e.code==='Escape'){pause();return}
-    if(['Tab','Space','ControlLeft','ControlRight'].includes(e.code))e.preventDefault()
+    if(['Tab','Space','ControlLeft','ControlRight','KeyF'].includes(e.code))e.preventDefault()
     if(e.repeat)return
-    if(e.code==='KeyB'){setModel(!settings.flow);return}
     if(e.code==='KeyR'){restart(route);return}
     if(settings.heights&&/^Digit[123]$/.test(e.code)){restart(Number(e.code[5])-1);return}
+    if(combat.defeated)return
+    if(e.code==='KeyF'){combat.pressSlash(flight);return}
+    if(e.code==='KeyB'){setModel(!settings.flow);return}
     if(e.code==='Space')flight.jump=JUMP_BUFFER
     flight.keys.add(e.code)
   })
@@ -300,31 +337,44 @@ function init(){
 
   const speed=$('speed').querySelector('strong')
   function frame(now){
-    if(!playing&&!dirty&&(!intro||now-prev<1000/31)){
+    if(!dirty&&(combat.defeated||(!playing&&(!intro||now-prev<1000/31)))){
       requestAnimationFrame(frame)
       return
     }
     dirty=false
-    const dt=Math.min(.066,Math.max(0,(now-prev)/1000))
+    let dt=Math.min(.066,Math.max(0,(now-prev)/1000))
     prev=now
-    if(playing){
+    if(playing&&!combat.defeated){
       if(freeCursor){
         const edge=n=>Math.sign(n)*clamp((Math.abs(n)-.085)/.915)**1.32
         flight.yaw-=edge(cursorX)*dt*3.44*settings.sensitivity
         flight.pitch=clamp(flight.pitch-edge(cursorY)*dt*2.4*settings.sensitivity,-1.24,1.23)
       }
       accumulator+=dt
-      while(accumulator>=step){
-        flight.step(step)
+      let held=0
+      while(accumulator>=step&&!combat.defeated){
         accumulator-=step
+        // Hold the exact contact pose for a few ticks. Keep input and audio
+        // live, and never pay back the held frames as extra movement.
+        if(combat.hitPause>1e-6){
+          combat.hitPause=Math.max(0,combat.hitPause-step)
+          held+=step
+          continue
+        }
+        if(!combat.captive)flight.step(step)
+        combat.step(flight,step)
       }
+      dt=Math.max(0,dt-held)
       gameTime+=dt
-      sound.update(flight,true)
+      showHealth()
+      sound.update(flight,!combat.defeated)
     }
-    if(playing||intro)animationTime+=dt
-    game.paint(flight,animationTime,(playing||intro)?dt:0,intro)
-    if(playing){
-      hud.draw(flight,game.cam,game.pilot,gameTime,dt)
+    const animate=(playing||intro)&&!combat.defeated
+    if(animate)animationTime+=dt
+    game.paint(flight,animationTime,animate?dt:0,intro)
+    if(playing&&combat.defeated)hud.ctx.clearRect(0,0,innerWidth,innerHeight)
+    else if(playing){
+      hud.draw(flight,game.cam,game.pilot,gameTime,dt,combat)
       const value=Math.round(flight.velocity.length()*3.6)
       if(speed.textContent!==String(value))speed.textContent=value
       $('hints').style.opacity=gameTime<10?'1':'0'

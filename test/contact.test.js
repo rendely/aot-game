@@ -162,7 +162,8 @@ test('passing the hook or crossing a ridge keeps the original line through landi
     f.world.add(0,-15,50,50,10,rise,1)
     f.pos.y=y
     f.velocity.set(0,-8,vz)
-    f.pitch=-.35
+    // Put the sight on the far slope. A shallower ray now hits the street.
+    f.pitch=rise?-.5:-.35
     f.keys.add('KeyQ')
     f.step(dt)
     const h=f.hooks[0],anchor=h.point.clone()

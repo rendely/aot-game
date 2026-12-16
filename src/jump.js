@@ -43,7 +43,22 @@ export class SurfaceJump {
     }
     f.nearWall=.14
   }
-  takeOff(f){
+  release(f,surface){
+    if(!surface)return
+    for(const h of f.hooks){
+      if(!h.active||(!h.pinned&&h.object!==surface))continue
+      f.detach(h)
+      h.blocked=h.held
+    }
+  }
+  ceiling(f,surface){
+    this.release(f,surface)
+    this.reset()
+    f.velocity.y=-Math.max(HOP,f.velocity.y*.5)
+    f.jump=f.coyote=f.nearWall=0
+    f.sound.event('jump',0,0)
+  }
+  takeOff(f,landing){
     if(f.jump<=0)return false
     const wall=this.wall&&(f.nearWall>0||f.wallHook)
     if(!wall&&!f.grounded&&f.coyote<=0)return false
@@ -75,12 +90,7 @@ export class SurfaceJump {
     }
     // A jump frees the braced surface, including any second line still
     // travelling to it. Held reels must be pressed again to reconnect.
-    const surface=wall?this.wall:f.roofHook?.object
-    if(surface)for(const h of f.hooks){
-      if(!h.active||(!h.pinned&&h.object!==surface))continue
-      f.detach(h)
-      h.blocked=h.held
-    }
+    this.release(f,wall?this.wall:landing??f.roofHook?.object)
     // Only horizontal travel earns a power jump. Count a recent slide's
     // restored speed, but never the fall or the push from this jump.
     const speed=Math.hypot(u.x,u.z)

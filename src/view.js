@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {clamp,damp,lerp,v,random} from './math.js'
+import {ATTACK_RADIUS,clearPath,cutAcross,HEALTH,projectNape} from './combat.js'
 
 export class ChaseCamera {
   camera=new T.PerspectiveCamera(48,1,.06,900)
@@ -12,8 +13,9 @@ export class ChaseCamera {
   lead=0
   rise=0
   impulse=0
+  shoulder=0
   reset(){
-    this.lead=this.rise=this.impulse=this.zoom=this.bank=0
+    this.shoulder=this.lead=this.rise=this.impulse=this.zoom=this.bank=0
     this.distance=5
   }
 
@@ -21,13 +23,15 @@ export class ChaseCamera {
     const cam=this.camera
     const speed=clamp(f.velocity.length()/50)
     const motion=f.settings.motion
-    this.zoom=damp(this.zoom,motion?(speed*9+(f.boosting?5:0)):0,5,dt)
+    const dash=motion&&f.combat?.dash,cut=f.combat?.slash,hit=cut?.hitAge
+    const punch=motion&&hit<.24?Math.cos(hit*53)*(1-hit/.24)**3:0
+    this.zoom=damp(this.zoom,dash?17:motion?(speed*9+(f.boosting?5:0)):0,dash?18:5,dt)
     this.bank=damp(this.bank,motion?-.059*f.bank:0,6,dt)
     if(opening)this.blend=0
     else this.blend=Math.min(1,this.blend+dt*2.9)
     const k=1-(1-this.blend)**3
     const aspect=cam.aspect
-    cam.fov=lerp(48,67+this.zoom,k)
+    cam.fov=lerp(48,67+this.zoom-6*punch,k)
     cam.updateProjectionMatrix()
     this.pivot.copy(f.pos).y+=1.57
     // Shift the boom, never the player's view angles. Both sights and hook
@@ -40,7 +44,14 @@ export class ChaseCamera {
     const boom=4.65+this.zoom*.044+this.impulse
     this.offset.copy(f.look).multiplyScalar(-boom)
     if(this.lead)this.offset.addScaledVector(f.right,this.lead)
-    this.offset.y+=.72+this.rise-(motion?f.landing*.26:0)
+    // Move just off the attack line so the pilot doesn't hide the blade.
+    // Keep the boom collision-tested and converge back on the mark.
+    const action=dash||(motion&&cut?.boosted&&hit<.28&&cut)
+    const side=action?.style===1?-1:1
+    const weight=dash?1:action?(1-hit/.28)**2:0
+    this.shoulder=damp(this.shoulder,1.85*side*weight,20,dt)
+    this.offset.addScaledVector(f.right,this.shoulder)
+    this.offset.y+=.72+this.rise-(motion?f.landing*.26:0)+.16*punch
     const full=this.offset.length()
     this.offset.normalize()
     const ideal=f.world.cast(this.pivot,this.offset,full,null,.22)
@@ -52,7 +63,14 @@ export class ChaseCamera {
       const shift=clamp((aspect-1.42)*.68,-.12,.5)
       cam.position.lerp(v(-.76-shift,25.03,100.28),1-k)
     }
-    cam.rotation.set(lerp(-.128,f.pitch,k),lerp(.049,f.yaw,k),this.bank*k,'YXZ')
+    cam.rotation.set(lerp(-.128,f.pitch,k),lerp(.049,f.yaw,k),(this.bank+.036*punch)*k,'YXZ')
+    if(Math.abs(this.shoulder)>.001){
+      const mark=dash?dash.t.body.nape:cut?.point
+      const range=mark?Math.max(5,cam.position.distanceTo(mark)):8
+      const parallax=this.shoulder*this.distance/full/range
+      cam.rotateY(parallax)
+      cam.rotateX(-Math.abs(parallax)*.4)
+    }
     cam.updateMatrixWorld()
     pilot.root.visible=k<.5||this.distance>.9
     pilot.shadow.visible&&=pilot.root.visible
@@ -85,9 +103,193 @@ export class Instruments {
     this.projected.applyMatrix4(cam.projectionMatrix)
     return out.set((this.projected.x+1)*.5*this.w,(1-this.projected.y)*.5*this.h,depth)
   }
-  draw(f,cam,pilot,t,dt){
+  attackSight(combat,locked){
+    const p=this.ctx,r=this.h*ATTACK_RADIUS
+    const dash=combat.dash
+    p.save()
+    p.translate(this.w/2,this.h/2)
+    // Leave a clean window for the neck mark. Its center crossing the
+    // segmented circle is exactly the condition used by the F key.
+    p.scale(r/18,r/18)
+    if(dash)p.rotate(dash.age*7)
+    p.globalAlpha=locked||dash ? 1 : combat.delay ? .42 : .82
+    p.beginPath()
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2,half=locked||dash ? .66 : .29
+      p.moveTo(Math.cos(a-half)*18,Math.sin(a-half)*18)
+      p.arc(0,0,18,a-half,a+half)
+      p.moveTo(Math.cos(a)*18,Math.sin(a)*18)
+      p.lineTo(Math.cos(a)*24,Math.sin(a)*24)
+    }
+    p.strokeStyle='#0b192de0'
+    p.lineWidth=4.5
+    p.stroke()
+    p.strokeStyle=locked||dash?'#ffcf39':'#fff'
+    p.lineWidth=locked||dash?2.8:1.8
+    p.stroke()
+    if(!locked&&!dash){
+      p.beginPath()
+      p.arc(0,0,1.6,0,Math.PI*2)
+      p.strokeStyle='#101c32cc'
+      p.lineWidth=2
+      p.stroke()
+      p.fillStyle='#fff'
+      p.fill()
+    }else if(locked){
+      p.fillStyle='#0b192def'
+      p.fillRect(-38,30,76,20)
+      p.fillStyle='#ffcf39'
+      p.fillRect(-36,32,16,16)
+      p.font='bold 12px "Helvetica Neue", Arial, sans-serif'
+      p.textAlign='center'
+      p.fillStyle='#0b192d'
+      p.fillText('F',-28,44)
+      p.fillStyle='#fff'
+      p.fillText('STRIKE',8,44)
+    }
+    p.restore()
+  }
+
+  strikeBurst(cut,cam){
+    const age=cut.hitAge
+    if(!(age<.28))return
+    const {x,y,z}=this.project(cut.point,cam,this.from)
+    if(z<.3)return
+    const across=cutAcross(cut.direction,cut.style,this.temp)
+    this.project(across.add(cut.point),cam,this.to)
+    const p=this.ctx,u=age/.28,r=this.h*clamp(1.65/z,.07,.36)
+    p.save()
+    p.translate(x,y)
+    p.rotate(Math.atan2(this.to.y-y,this.to.x-x))
+    // A short white incision follows the projected edge. Longer shards
+    // peel away along the same arc while the center fades.
+    const flare=clamp(1-u*3)
+    if(flare){
+      const light=p.createRadialGradient(0,0,0,0,0,r*.59)
+      light.addColorStop(0,'#ffffff')
+      light.addColorStop(.22,'#ffedabb3')
+      light.addColorStop(1,'#ffb51a00')
+      p.globalAlpha=flare
+      p.fillStyle=light
+      p.fillRect(-r,-r,r*2,r*2)
+    }
+    for(let i=0;i<24;i++){
+      const [a,d,len,opacity]=this.streaks[i]
+      const beam=i<2,angle=beam?i*Math.PI:a
+      const length=beam?1.25:.11+.35*len
+      const start=beam?0:r*(.07+d*.18+(1-(1-u)**2)*(.3+len))
+      const end=start+r*length*(1-u)
+      const width=r*(beam ? .038 : .006+.023*d)*(1-u)
+      const dx=Math.cos(angle),dy=Math.sin(angle)
+      p.globalAlpha=beam?clamp(1-u*2.2):(1-u)*(.5+.5*opacity)
+      p.fillStyle=beam||i%3===0?'#fff':i%3===1?'#ffd54a':'#b4f5ff'
+      p.beginPath()
+      p.moveTo(start*dx-width*dy,start*dy+width*dx)
+      p.lineTo(end*dx,end*dy)
+      p.lineTo(start*dx+width*dy,start*dy-width*dx)
+      p.fill()
+    }
+    p.restore()
+  }
+
+  combatHud(f,cam,combat,locked){
+    const p=this.ctx,w=this.w,h=this.h
+    const {slash,captive,impact,titans,prompt}=combat
+    const scale=clamp(h/810,.88,1.48)
+    p.save()
+    if(impact){
+      const glow=p.createRadialGradient(w/2,h/2,h*.3,w/2,h/2,Math.max(w,h)*.58)
+      glow.addColorStop(0,'#e8442200')
+      glow.addColorStop(1,'rgba(235,57,22,'+impact*1.6+')')
+      p.fillStyle=glow
+      p.fillRect(0,0,w,h)
+    }
+    const plate=(t,x,y,focus)=>{
+      const attack=t.attack
+      const warning=attack&&!attack.resolved
+      const message=!t.hp?'DOWN':t===captive?'GRABBED':warning?attack.type.toUpperCase():''
+      const size=focus?168:90
+      p.save()
+      p.translate(Math.round(x),Math.round(y))
+      p.scale(scale,scale)
+      p.fillStyle='#0b1b2dec'
+      p.fillRect(-size/2-5,-23,size+10,34)
+      p.font='bold '+(focus?13:11)+'px "Helvetica Neue", Arial, sans-serif'
+      p.textAlign=message?'left':'center'
+      p.fillStyle='#fff'
+      p.fillText(t.kind.toUpperCase(),message?-size/2:0,-7)
+      if(message){
+        p.textAlign='right'
+        p.fillStyle=t.hp?'#ffbf59':'#ffde76'
+        p.fillText(message,size/2,-7)
+      }
+      const unit=(size+3)/HEALTH
+      for(let i=0;i<HEALTH;i++){
+        p.fillStyle=i<t.hp?(t.flash>.15?'#fff3d4':'#ff6651'):i===t.hp&&t.flash>.06?'#ffb743':'#415161'
+        p.fillRect(-size/2+i*unit,0,unit-3,6)
+      }
+      if(warning){
+        p.fillStyle='#ffc442'
+        p.fillRect(-size/2-5,-26,(size+10)*attack.age/attack.windup,3)
+      }
+      if(focus&&t===prompt&&!locked){
+        p.fillStyle='#ffca32'
+        p.fillRect(-41,12,82,22)
+        p.fillStyle='#142331'
+        p.textAlign='center'
+        p.fillText('F   SLASH',0,28)
+      }
+      p.restore()
+    }
+    // Hold the relevant bar on screen through a fast pass, even after its
+    // owner's head goes above the camera or behind the pilot.
+    const focus=captive||combat.dash?.t||locked||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
+      titans.find(t=>t.hp&&t.chasing&&t.pos.distanceToSquared(f.pos)<(t.height+5)**2)
+    for(const t of titans){
+      if(projectNape(f.world,cam,t,this.to)){
+        p.save()
+        p.translate((this.to.x+1)*w/2,(1-this.to.y)*h/2)
+        p.scale(scale,scale)
+        p.beginPath()
+        for(const side of [-1,1]){
+          p.moveTo(side*6,-6)
+          p.lineTo(side*12,0)
+          p.lineTo(side*6,6)
+        }
+        // Show one shared lock on the moving mark instead of covering
+        // it with a pair of overlapping anchor diamonds.
+        if(!locked&&f.settings.markers&&f.hooks.some(h=>h.napeAim&&h.target===t&&!h.active&&!h.returning&&!h.blocked)){
+          for(const y of [-9,9]){
+            p.moveTo(-4,y)
+            p.lineTo(4,y)
+          }
+        }
+        p.moveTo(-4,2)
+        p.lineTo(4,-2)
+        p.strokeStyle='#101c32cf'
+        p.lineWidth=5
+        p.stroke()
+        p.strokeStyle=t===prompt||t===locked||t===combat.dash?.t?'#fff':'#ffca32'
+        p.lineWidth=2.5
+        p.stroke()
+        p.restore()
+      }
+      if(t===focus||!t.hp||cam.position.distanceToSquared(t.pos)>115**2)continue
+      const above=this.temp.copy(t.pos).setY(t.height*1.1+.6)
+      const {x,y,z}=this.project(above,cam,this.to)
+      if(z<1||x<50||x>w-50||y<28||y>h-24)continue
+      if(!clearPath(f.world,cam.position,above.setY(.92*t.height)))continue
+      plate(t,x,y,false)
+    }
+    if(focus)plate(focus,w/2,h*.13+13*scale,true)
+    p.restore()
+  }
+  draw(f,cam,pilot,t,dt,combat){
     const p=this.ctx,w=this.w,h=this.h,x=w/2,y=h/2
     p.clearRect(0,0,w,h)
+    const fighting=f.settings.titans&&combat
+    const locked=fighting&&combat.attackTarget(f)
+    if(fighting)this.combatHud(f,cam,combat,locked)
     const speed=f.velocity.length()
     if(f.settings.motion){
       const fast=Math.max(clamp((speed-25)/28),f.leap.pulse)
@@ -95,10 +297,11 @@ export class Instruments {
         p.save()
         p.translate(x,y);p.scale(x,y)
         p.strokeStyle='white'
+        const rush=combat?.dash,inner=rush ? .31 : .54
         for(const [a,shift,len,alpha] of this.streaks){
-          const r=.54+((shift+t*(1.42+len))%1)*.72
+          const r=inner+((shift+t*(1.42+len)*(rush?2:1))%1)*.72
           const l=(.055+.19*len)*fast,dx=Math.cos(a),dy=Math.sin(a)
-          p.globalAlpha=fast*.46*alpha*clamp((r-.54)*3.2)
+          p.globalAlpha=fast*(rush ? .84 : .46)*alpha*clamp((r-inner)*3.2)
           p.lineWidth=(.94+len)/y
           p.beginPath();p.moveTo(r*dx,r*dy);p.lineTo((r+l)*dx,(r+l)*dy);p.stroke()
         }
@@ -132,7 +335,7 @@ export class Instruments {
           p.restore()
         }
       }
-      if((f.boosting||f.diving)&&pilot.root.visible){
+      if(dt&&(f.boosting||f.diving)&&pilot.root.visible){
         for(const port of pilot.ports){
           const pos=port.getWorldPosition(v())
           const thrust=f.diving?v(0,-1,0):f.boostDirection
@@ -157,7 +360,7 @@ export class Instruments {
     for(let i=0;i<2;i++){
       const reel=f.hooks[i]
       const visible=reel.active||reel.returning
-      if(!visible&&(!reel.target||reel.blocked||!f.settings.markers)) continue
+      if(!visible&&(!reel.target||reel.blocked||!f.settings.markers||reel.napeAim))continue
       const end=visible?reel.tip:reel.preview
       this.project(end,cam,this.to)
       const bx=this.to.x,by=this.to.y
@@ -190,6 +393,11 @@ export class Instruments {
     }
     // Project the same two rays used for picking. Camera roll and speed
     // zoom can change the screen positions without changing their spread.
+    if(fighting){
+      if(f.settings.motion&&combat.slash?.point)this.strikeBurst(combat.slash,cam)
+      if(!combat.stunned&&!(combat.slash?.hitAge<.2))this.attackSight(combat,locked)
+      if(combat.dash)return
+    }
     for(const reel of f.hooks){
       this.project(this.temp.copy(cam.position).add(reel.aim),cam,this.to)
       const ready=reel.active||(!reel.returning&&reel.target&&!reel.blocked)

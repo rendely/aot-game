@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { v, clamp, damp, turn, random } from './math.js'
+import {CUT_TIME,cutAcross} from './combat.js'
 
 const navy=0x182b41, ink=0x111b2d, blue=0x2c4c63, leather=0x663822, seam=0xba7442,
       gold=0xffb31b, yellow=0xffd63c, linen=0xe3d6b7, iron=0x435563, steel=0xa9bdc2,
@@ -53,6 +54,92 @@ function rig(parent,s){
   for(const [x,r,c] of [[.116,.132,ink],[.136,.113,steel],[.149,.09,navy],[.158,.045,brass]])
     taper(p,c,s*x,.093,-.21,r,r,.026,1,12).rotation.z=Math.PI/2
   return joint(p,s*.174,.093,-.21)
+}
+
+// The windup, contact frame and follow-through drive the whole skeleton.
+// A hit holds the blade on the contact plane even on a late manual cut.
+function swingPhase(cut,rush){
+  if(rush)return .14*clamp(rush.age/.08)
+  if(!cut)return 1
+  return clamp(cut.t ? .36+cut.hitAge/.42 : cut.age/CUT_TIME)
+}
+
+// One tapered crescent with a white leading edge, a gold rim and a pair
+// of fine trailing filaments. Alpha falls away on both ends of the arc.
+function bladeWake(parent,position){
+  const count=36,geometry=new T.BufferGeometry(),indices=[],colors=[]
+  const bands=[
+    [0,0x67d9ff,0],[.44,0x83e8ff,.34],[.72,0xf0fcff,.82],[.84,0xffffff,1],
+    [.92,0xffe681,1],[1,0xffad19,0],
+    [1.13,0xffce44,0],[1.16,0xfff5ae,.95],[1.19,0xffd850,0],
+    [1.35,0xffffff,0],[1.37,0xffffff,.72],[1.39,0xffffff,0]
+  ]
+  const stride=bands.length
+  const vertices=new T.BufferAttribute(new Float32Array((count+1)*stride*3),3)
+  vertices.setUsage(T.DynamicDrawUsage)
+  for(let i=0;i<=count;i++)for(let j=0;j<stride;j++){
+    const [,color,alpha]=bands[j]
+    const {r,g,b}=new T.Color(color)
+    colors.push(r,g,b,alpha*Math.min(1,i/9))
+    if(i===count||j===stride-1)continue
+    const k=i*stride+j
+    indices.push(k,k+1,k+stride,k+1,k+stride,k+stride+1)
+  }
+  geometry.setIndex(indices)
+  geometry.setAttribute('position',vertices)
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
+  const mesh=place(parent,new T.Mesh(geometry,new T.MeshBasicMaterial({
+    vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false
+  })),...position)
+  mesh.frustumCulled=false
+  return {mesh,vertices,bands,count}
+}
+
+function sword(shoulder,elbow){
+  const wrist=joint(elbow,0,-.319,0)
+  taper(wrist,leather,0,.025,0,.032,.032,.36)
+  taper(wrist,brass,0,.206,0,.049,.043,.064)
+  box(wrist,brass,0,-.125,0,.29,.055,.085)
+  box(wrist,ink,0,-.166,0,.095,.042,.066)
+  const blade=taper(wrist,0xc6e7f3,0,-.83,0,.071,.046,1.31,.45,4)
+  blade.rotation.y=Math.PI*.25
+  box(wrist,0xf5ffff,.043,-.83,0,.018,1.29,.022,-.014)
+  taper(wrist,0xf5ffff,0,-1.554,0,.047,0,.15,.5,4)
+  const {mesh:wake,vertices,bands,count}=bladeWake(shoulder.parent,shoulder.position)
+  const rot=new T.Quaternion(),target=new T.Quaternion()
+  const along=v(),across=v(),axis=v(),down=v(0,-1,0),point=v()
+  return (enabled,cut,phase)=>{
+    wrist.visible=enabled
+    wake.visible=enabled&&phase>.1&&phase<.91
+    wrist.rotation.set(-1.57,0,.65)
+    if(!enabled||phase>=1)return
+    const u=clamp((phase-.1)/.52),sweep=u*u*(3-2*u)
+    const weight=clamp((1-phase)*3.1)*clamp(phase*9)
+    along.copy(cut.direction)
+    if(cut.point){
+      shoulder.getWorldPosition(point)
+      point.subVectors(cut.point,point).normalize()
+      along.lerp(point,clamp(1-cut.hitAge*8)).normalize()
+    }
+    cutAcross(along,cut.style,across)
+    shoulder.parent.getWorldQuaternion(rot).invert()
+    along.applyQuaternion(rot)
+    across.applyQuaternion(rot)
+    for(let i=wake.visible?0:count;i<=count;i++){
+      const r=i/count,a=(sweep-.5-Math.min(sweep,.76)*(1-r))*3.56
+      axis.copy(along).multiplyScalar(Math.cos(a)).addScaledVector(across,Math.sin(a))
+      const width=(cut.point ? .93 : .7)*Math.sin(r*Math.PI)
+      for(let j=0;j<bands.length;j++){
+        const radius=2.25+(bands[j][0]-.73)*width
+        vertices.setXYZ(i*bands.length+j,axis.x*radius,axis.y*radius,axis.z*radius)
+      }
+    }
+    vertices.needsUpdate=true
+    wake.material.opacity=clamp((.91-phase)*3.8)*clamp(sweep*4)
+    shoulder.quaternion.slerp(target.setFromUnitVectors(down,axis),weight)
+    elbow.rotation.x*=1-weight
+    wrist.rotation.set(-1.57*(1-weight),0,.65*(1-weight))
+  }
 }
 
 function streamer(p,small){
@@ -134,7 +221,7 @@ export class Pilot {
       this.ports.push(rig(hips,s))
       const shoulder=joint(chest,.257*s,.512,0)
       const elbow=joint(shoulder,0,-.303,0)
-      this.arms.push({shoulder,elbow,s})
+      this.arms.push({shoulder,elbow,s,x:0,z:0})
       ball(shoulder,blue,0,-.04,0,.119,.147,.122)
       taper(shoulder,navy,0,-.18,0,.107,.079,.245)
       taper(shoulder,seam,0,-.152,0,.11,.104,.037)
@@ -144,6 +231,7 @@ export class Pilot {
       for(const y of [-.068,-.246])taper(elbow,iron,0,y,0,.085,.081,.04)
       ball(elbow,ink,0,-.319,0,.072,.101,.078)
       cord(elbow,steel,v(0,-.292,.064),v(0,-.354,-.103),.019)
+      if(s===1)this.sword=sword(shoulder,elbow)
     }
     // Sculpted hair, wind-swept locks and a long, two-layer scarf.
     taper(head,skin,0,.014,0,.117,.107,.18)
@@ -171,13 +259,17 @@ export class Pilot {
     scene.add(this.shadow)
   }
 
-  update(f,t,dt,intro){
+  update(f,t,dt,intro,combat){
     const sp=f.velocity.length(), feet=f.pos
+    const dash=combat?.dash,cut=dash||combat?.slash
+    const phase=swingPhase(combat?.slash,dash)
     this.root.position.copy(feet)
     const wall=f.wallHook
     const moving=Math.hypot(f.velocity.x,f.velocity.z)>3
-    const facing=wall?Math.atan2(wall.normal.x,wall.normal.z):moving?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
-    this.yaw=intro?.52:turn(this.yaw,facing,11,dt)
+    const cutting=phase<.74&&(dash||cut.boosted)
+    const facing=cutting?Math.atan2(-cut.direction.x,-cut.direction.z):
+      wall?Math.atan2(wall.normal.x,wall.normal.z):moving?Math.atan2(-f.velocity.x,-f.velocity.z):f.yaw
+    this.yaw=intro?.52:turn(this.yaw,facing,cutting?32:11,dt)
     this.root.rotation.y=this.yaw
     this.flight=damp(this.flight,f.grounded?0:1,11,dt)
     this.speed=damp(this.speed,sp,9,dt)
@@ -191,6 +283,13 @@ export class Pilot {
     this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
     this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
     this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34
+    const wind=clamp(phase*8)*clamp((1-phase)*3.3)
+    const twist=wind*Math.cos(clamp((phase-.14)/.44)*Math.PI)*(cut?.style===1?-1:1)
+    this.hips.rotation.y=.32*twist
+    this.hips.rotation.z+=.25*twist
+    this.chest.rotation.y=.76*twist
+    this.chest.rotation.z=(cut?.style===0 ? .1 : .36)*twist
+    this.chest.rotation.x-=.2*wind
     this.head.rotation.x=.06+lean*.46-f.pitch*.35
     this.head.rotation.y=intro?-.21+.084*Math.sin(.82*t):clamp(Math.sin(f.yaw-this.yaw),-.7,.7)
     for(const {hip,knee,s} of this.legs){
@@ -199,16 +298,25 @@ export class Pilot {
       knee.rotation.x=-.173+run*Math.min(0,stride)*.86-fly*(.79-.162*s)-f.landing*.38
       hip.rotation.x+=slide*(s>0?.6:1.15)+grip*(.82+.06*s)
       hip.rotation.x+=kick*(s>0?.48:.28)+leap*(s>0?.96:-.4)
+      hip.rotation.x+=fly*twist*s*.54
+      knee.rotation.x-=fly*wind*(s>0?.54:.17)
       knee.rotation.x+=kick*.39+leap*(s>0?-.61:.48)
       knee.rotation.x-=slide*(s>0?.18:1.58)+grip*(1.05+.24*s)
     }
-    for(const {shoulder,elbow,s} of this.arms){
+    for(const arm of this.arms){
+      const {shoulder,elbow,s}=arm
       const aim=f.hooks[s===1?1:0].active
-      shoulder.rotation.z=damp(shoulder.rotation.z,s*(.299+fly*(aim?.55:.36)),11,dt)
+      arm.z=damp(arm.z,s*(.299+fly*(aim?.55:.36)),11,dt)
       const drive=aim?0:leap*(s>0?-.65:1.65)
-      shoulder.rotation.x=damp(shoulder.rotation.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84+drive,12,dt)
+      arm.x=damp(arm.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84+drive,12,dt)
+      shoulder.rotation.set(arm.x,0,arm.z)
       elbow.rotation.x=.513+run*.55+fly*.148+grip*.77+leap*.45
+      if(s<0){
+        shoulder.rotation.z-=wind*.75
+        shoulder.rotation.x+=twist*1.1
+      }
     }
+    this.sword(f.settings.titans,cut,phase)
     for(const ribbon of this.ribbons)ribbon(t,fly,this.speed)
     const floor=f.world.floor(feet)
     const gap=Math.max(0,feet.y-floor)

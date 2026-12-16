@@ -3,6 +3,9 @@ import {World} from './world.js'
 import {buildCity} from './city.js'
 import {makeSky} from './sky.js'
 import {Pilot} from './pilot.js'
+import {Combat} from './combat.js'
+import {TitanView} from './titans.js'
+import {BloodSpray} from './blood.js'
 import {ChaseCamera} from './view.js'
 
 export function stage(canvas,heights){
@@ -24,6 +27,9 @@ export function stage(canvas,heights){
   }
   selectDistrict(heights)
   const pilot=new Pilot(scene)
+  const combat=new Combat()
+  const giants=combat.titans.map(t=>new TitanView(scene,t))
+  const blood=new BloodSpray(scene)
   const cam=chase.camera
   const resize=()=>{
     cam.aspect=innerWidth/innerHeight
@@ -32,15 +38,21 @@ export function stage(canvas,heights){
   }
   resize()
   return {
-    renderer,get world(){return district.world},selectDistrict,cam,pilot,resize,
+    renderer,get world(){return district.world},selectDistrict,cam,pilot,combat,resize,
     resetCamera(f){
       pilot.yaw=0
       chase.reset()
       chase.update(f,pilot,1,false)
     },
     paint(f,t,dt,intro){
-      pilot.update(f,t,dt,intro)
+      pilot.update(f,t,dt,intro,combat)
       chase.update(f,pilot,dt,intro)
+      for(let i=0;i<giants.length;i++){
+        const titan=combat.titans[i]
+        if(intro)titan.body.pose(titan,chase.pivot,t)
+        giants[i].update(titan,cam,chase.pivot,f.settings.titans)
+      }
+      blood.update(combat,dt)
       sky(t,cam)
       district.flags(t)
       renderer.render(scene,cam)

@@ -20,9 +20,9 @@ Off target, F still swings once without changing your flight path. Watch for **F
 
 Watch for **BITE** near the face or **GRAB** down low and just above the head. The yellow line shows how long you have to get clear. Titans track you at first, then commit to the attack. Boost clear before the line fills.
 
-Your **four hearts** appear in the upper left. A grab costs **one heart** when the hand closes. The throw deals no extra damage. A bite costs **two hearts** and knocks you away immediately. Both attacks break your hooks. Losing the last heart ends the run.
+**A single grab or bite ends the run.** A brush against a Titan is safe. You slide along the body on contact, even when reeling toward an anchor behind it. Hold Space to kick off a hooked Titan.
 
-Press **R** to restart the route with full health and respawn all six Titans. Use the **Titans** button on the start or pause menu for uninterrupted free flight. Turning Titans back on restores your hearts and starts a fresh set of patrols.
+Press **R** to restart the route and respawn all six Titans. Use the **Titans** button on the start or pause menu for free flight. Turning Titans back on starts a fresh set of patrols.
 
 ### Flying
 
@@ -63,7 +63,7 @@ A wall kick keeps your speed along the wall and redirects some of the impact int
 | M | Toggle sound |
 | Alt + Enter (Option + Enter on Mac) | Toggle fullscreen |
 
-By default, the sights aim 15° outward on each side and each grapple reaches 100 meters from the rig. White diamonds mark available anchors. A filled white diamond tracks each moving hook and turns gold on contact. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
+By default, the sights aim 10° outward on each side and each grapple reaches 100 meters from the rig. White diamonds mark available anchors. A filled white diamond tracks each moving hook and turns gold on contact. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
 
 ## Try the new movement
 
@@ -79,7 +79,7 @@ For a repeatable comparison, choose a district, press **B** to change models and
 
 Choose **Flight tuning** before starting or while paused. Settings persist locally when the browser permits storage.
 
-**Titan 180° turn time** defaults to 3.0 seconds. Pick a value from 0.5 to 8.0 seconds in 0.1-second steps. A higher value gives you more time to line up a cut from behind.
+**Titan 180° turn time** defaults to 4.0 seconds. Pick a value from 0.5 to 8.0 seconds in 0.1-second steps. A higher value gives you more time to line up a cut from behind.
 
 For a fast catch, try **Flow**, **High → low**, and **1.00× Hook pull** on West Ridge. Press **3**, dive forward off the roof, release **C**, then hook a high point on a tower. Repeat with **Constant** and **Low → high** at the same pull strength.
 
@@ -96,7 +96,7 @@ Each hook starts its own curve when it connects, including after an automatic tr
 - **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
 - **Grapple speed** controls both launch and return, from 80 to 1,000 m/s in 10 m/s steps. At the default 350 m/s, a 70 m shot takes 0.20 s each way if you stand still. Try 150 m/s for a more visible delay. The hook pulls only after contact. Release at any time to stop pulling and bring the hook back from its current position. Press and hold again during return to fire as soon as it reaches the rig. The two hooks operate independently.
 - **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
-- **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 30° (15° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
+- **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 20° (10° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
 - **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults sets grapple range to 100 m, hook pull to 1.65×, boost to 1.85×, gravity to 1.60× and sensitivity to 1.80×. Aim assist is on and auto-chain is off by default.
 - **Jump bias** sets the ratio of horizontal push to upward lift when you hold WASD. The default is 70% direction and 30% up. Move left for height or right for a flatter, faster launch, from 0% to 90% direction. Try 50% to cross a wide gap between level roofs. The new push adds to your existing motion, so jumping against your travel slows you down. Wall kicks always push clear of the wall.
 - **Wall rebound** controls how much of your speed into the wall comes back outward. At the default 15%, a head-on approach at 40 m/s gives you 6 m/s outward and about 41 m/s upward with Space alone. At 0% you get just enough push to clear the wall. At 100% you get the original full bounce. Flow and Classic share this setting.
@@ -109,7 +109,7 @@ Run `npm ci` with Node.js 20 or newer. Use `npm run build` to regenerate the off
 Run `node --test` for the combat, movement, camera and collision suite. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive contains the current working files and `Updraft-history.bundle` for earlier commits. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the committed history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
 
 - `src/flight.js` handles cable selection, reeling, steering, gravity, ground movement and wall contact. The main loop steps physics at 120 Hz.
-- `src/combat.js` handles patrols, sight, timed attacks, sword contact and health. `src/titans.js` animates the three Titan designs. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
+- `src/combat.js` handles patrols, sight, timed attacks, sword contact and defeat. `src/titans.js` animates the three Titan designs. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
 - `src/rope.js` finds a sliding bend on the collision geometry and verifies both segments have a clear path.
 - `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.

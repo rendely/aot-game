@@ -3,7 +3,7 @@ import {stage} from './stage.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED} from './flight.js'
 import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
-import {DEFAULT_TURN_TIME,HEARTS} from './combat.js'
+import {DEFAULT_TURN_TIME} from './combat.js'
 import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
@@ -113,7 +113,6 @@ function init(){
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
   let route=0,dirty=true
-  let shownHearts
   let animationTime=0,gameTime=0,accumulator=0,prev=performance.now(),timer
   const step=1/120
   const resize=()=>{
@@ -130,12 +129,8 @@ function init(){
     clearTimeout(timer)
     timer=setTimeout(()=>$('notice').style.opacity=0,2850)
   }
-  function showHealth(){
-    if(shownHearts===combat.hearts)return
-    shownHearts=combat.hearts
-    $('hearts').setAttribute('aria-valuenow',String(shownHearts))
-    $('hearts').setAttribute('aria-valuetext',shownHearts+' of '+HEARTS+' hearts')
-    for(let i=1;i<=HEARTS;i++)$('heart'+i).setAttribute('class',i>shownHearts?'lost':'')
+  function showDefeat(){
+    if($('down').hidden===!combat.defeated)return
     $('down').hidden=!combat.defeated
     if(!intro)$('start').querySelector('span').textContent=combat.defeated?'Restart route':'Resume flight'
   }
@@ -150,8 +145,7 @@ function init(){
     $('titans').setAttribute('aria-pressed',String(settings.titans))
     $('titans').textContent=settings.titans?'Titans on':'Titans off'
     $('cutHint').hidden=!settings.titans
-    $('hearts').hidden=!settings.titans
-    showHealth()
+    showDefeat()
   }
   function setModel(enabled){
     settings.flow=enabled
@@ -163,7 +157,7 @@ function init(){
   function restart(i){
     route=i
     combat.reset()
-    showHealth()
+    showDefeat()
     flight.reset(routes[i].start)
     game.resetCamera(flight)
     hud.jets.length=0
@@ -361,12 +355,12 @@ function init(){
           held+=step
           continue
         }
-        if(!combat.captive)flight.step(step)
+        flight.step(step)
         combat.step(flight,step)
       }
       dt=Math.max(0,dt-held)
       gameTime+=dt
-      showHealth()
+      showDefeat()
       sound.update(flight,!combat.defeated)
     }
     const animate=(playing||intro)&&!combat.defeated

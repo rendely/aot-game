@@ -32,7 +32,7 @@ function rig(spec=patrols[0],config={}){
   aim()
   function tick(n=1){
     for(let i=0;i<n;i++){
-      if(!combat.captive)f.step(dt)
+      if(!combat.defeated)f.step(dt)
       combat.step(f,dt)
     }
   }
@@ -161,15 +161,14 @@ test('a roof edge can be skimmed on launch in the actual districts',()=>{
 })
 
 test('the camera cannot authorize a dash through cover, a low bridge or the front of a neck',()=>{
-  for(const mode of ['front','wall','span','range','disabled','stunned','defeat']){
+  for(const mode of ['front','wall','span','range','disabled','defeat']){
     const {world,cam,f,combat:c,t,events}=rig()
     if(mode==='wall')world.add(0,-22,8,1,40)
     if(mode==='front')f.reset(t.body.nape.clone().add(v(0,-1.05,-1)))
     if(mode==='span')world.add(0,-22,8,1,40,0,0,f.origin.y+.5)
     if(mode==='range'){cam.position.z+=41;cam.updateMatrixWorld()}
     if(mode==='disabled')f.settings.titans=false
-    if(mode==='stunned')c.captive=t
-    if(mode==='defeat')c.hearts=0
+    if(mode==='defeat')c.defeated=true
     if(mode==='span'||mode==='front')assert.ok(projectNape(world,cam,t,v()))
     assert.equal(c.attackTarget(f),null,mode)
     c.pressSlash(f)

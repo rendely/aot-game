@@ -215,6 +215,16 @@ export class TitanBody {
       for(let i=0;i<4;i++)ball(fingers,skin,(i-1.5)*.135,-.162,0,.081,.252-.034*Math.abs(1-i),.096,(i-1.5)*.072)
       this.limbs.push({s,thigh,knee,ankle,arm,elbow,fingers})
     }
+    this.capsule(head,0,.53,1.17,.62)
+    this.capsule(spine,0,0,3.52,.62*width)
+    for(const {s,thigh,knee,arm,elbow} of this.limbs){
+      this.capsule(spine,s*.48*width,0,2.92,.61*width)
+      this.capsule(spine,s*.94*width,2.32,2.97,.52*width)
+      this.capsule(thigh,0,0,-2.36,.5*width)
+      this.capsule(knee,0,0,-2.2,.36*width)
+      this.capsule(arm,0,0,-1.75,.46*width)
+      this.capsule(elbow,0,0,-1.75,.34*width)
+    }
     this.mouth.matrixAutoUpdate=true
     for(const {panel} of this.panels)panel.matrixAutoUpdate=true
     for(const list of Object.values(parts))for(const {node} of list)node.updateMatrix()
@@ -272,6 +282,21 @@ export class TitanBody {
       }
     }
     return touched
+  }
+
+  // Capsule axes follow the same joints as the visible body. Several
+  // overlapping columns preserve shoulder width without a huge chest radius.
+  colliders=[]
+  capsule(node,x,y,end,r,z=0){
+    this.colliders.push({node,from:v(x,y,z),to:v(x,end,z),r,a:v(),b:v()})
+  }
+
+  updateColliders(){
+    this.root.updateMatrixWorld()
+    for(const c of this.colliders){
+      c.a.copy(c.from).applyMatrix4(c.node.matrixWorld)
+      c.b.copy(c.to).applyMatrix4(c.node.matrixWorld)
+    }
   }
 
   startFall(t,world){
@@ -333,7 +358,7 @@ export class TitanBody {
     const bob=Math.sin(t.stride),stagger=Math.sin(t.flash/.24*Math.PI)
     const grab=a?.type==='grab',bite=a?.type==='bite'
     const wind=a?clamp(a.age/a.windup):0
-    const reach=a?clamp((wind-.35)/.65)*clamp(1-(a.age-a.windup-(a.held?.38:0))/.21):0
+    const reach=a?clamp((wind-.35)/.65)*clamp(1-(a.age-a.windup)/.21):0
     const drawBack=Math.sin(wind*Math.PI)
     const low=grab?clamp(1.23-a.aim.y/(h*.58))*reach:0
     const crouch=low*1.19

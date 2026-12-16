@@ -16,7 +16,7 @@ function rig(spec=patrols[0]){
   f.reset(v(0,0,3))
   const run=(ticks,fly=false)=>{
     for(let i=0;i<ticks;i++){
-      if(fly&&!c.captive)f.step(dt)
+      if(fly&&!c.defeated)f.step(dt)
       c.step(f,dt)
     }
   }
@@ -100,7 +100,7 @@ test('one nape cut kills immediately, later swings cycle but cannot kill again, 
     run(1)
     assert.equal(t.hp,0)
     assert.ok(!t.chasing&&!t.attack&&!t.velocity.length())
-    assert.equal(c.hearts,4)
+    assert.equal(c.defeated,false)
     assert.equal(events.filter(k=>k==='slash').length,hit)
     assert.equal(events.filter(k=>k==='strike').length,1)
     run(62)
@@ -136,7 +136,7 @@ test('cutting a crouched Titan cancels its grab and keeps it low through the col
     assert.ok(t.body.nape.y<height+.5)
   }
   assert.equal(t.fall,1)
-  assert.equal(c.hearts,4)
+  assert.equal(c.defeated,false)
   assert.ok(!events.includes('grab'))
 })
 
@@ -241,42 +241,25 @@ test('a fast pass across the nape lands once while low and torso passes miss',()
       run(1)
     }
     assert.equal(t.hp,y>17?0:1)
-    assert.equal(c.captive,null)
-    assert.equal(events.includes('repel'),false)
+    assert.equal(events.includes('bite'),false)
     assert.equal(f.velocity.x,65)
   }
 })
 
-test('a grab has a windup, breaks a grapple, lifts briefly and throws, with a recovery window',()=>{
+test('a grab ends the run on contact and breaks a grapple',()=>{
   const {f,c,t,run,events}=rig()
   const h=f.hooks[0]
   h.active=h.caught=h.pinned=h.held=true
   run(1)
   assert.equal(t.attack.type,'grab')
   run(40)
-  assert.equal(c.captive,null)
-  assert.equal(c.hearts,4)
+  assert.equal(c.defeated,false)
   assert.ok(h.pinned)
-  run(18)
-  assert.equal(c.captive,t)
-  assert.equal(c.hearts,3)
-  c.pressSlash(f)
-  assert.equal(c.slash,null)
+  run(10)
+  assert.equal(c.defeated,true)
   assert.ok(!h.active&&!h.pinned&&h.returning)
-  assert.ok(f.pos.y>0)
-  const hp=t.hp
-  run(43,true)
-  assert.equal(c.captive,null)
-  assert.equal(c.hearts,3)
-  assert.equal(t.hp,hp)
-  assert.ok(f.velocity.z>10&&f.velocity.y>8)
-  assert.ok(c.invulnerable>0)
-  assert.ok(events.includes('grab')&&events.includes('repel'))
-  c.pressSlash(f)
-  assert.equal(c.slash,null)
-  run(24,true)
-  c.pressSlash(f)
-  assert.ok(c.slash)
+  assert.equal(f.velocity.length(),0)
+  assert.ok(events.includes('grab'))
 })
 
 test('a high target invites a bite that can land, miss, or be stopped by losing sight',()=>{
@@ -289,50 +272,24 @@ test('a high target invites a bite that can land, miss, or be stopped by losing 
     if(response==='dodge')f.pos.x=5
     if(response==='cover')world.add(0,2.2,7,.3,30)
     run(68)
-    assert.equal(c.captive,null)
-    assert.equal(c.hearts,response==='stay'?2:4,response)
-    assert.equal(events.includes('repel'),response==='stay')
-    assert.equal(f.velocity.z>20,response==='stay')
+    assert.equal(c.defeated,response==='stay',response)
+    assert.equal(events.includes('bite'),response==='stay')
   }
 })
 
-test('overlapping attacks cannot double charge a grab or hit again during recovery',()=>{
-  const {c,f,t,run}=rig()
-  const other=rig().t
-  other.pos.z=6
-  other.yaw=Math.PI
-  c.titans.push(other)
-  run(1)
-  assert.ok(other.attack&&t.attack)
-  run(55)
-  assert.equal(c.hearts,3)
-  assert.equal(c.captive,t)
-  run(55)
-  assert.ok(c.invulnerable>0)
-  assert.equal(c.captive,null)
-  assert.equal(c.hearts,3)
-  assert.ok(f.velocity.length()>0)
-})
-
-test('four grabs end the run, and a fatal bite with one heart left stops at zero',()=>{
-  for(const bite of [false,true]){
+test('either attack freezes combat until the route is restarted',()=>{
+  for(const type of ['grab','bite']){
     const {f,c,t,run,events}=rig()
-    if(bite){
-      c.hearts=1
-      f.pos.y=t.height*.85
-    }
-    run(1400)
-    assert.equal(c.hearts,0)
+    if(type==='bite')f.pos.y=t.height*.85
+    run(100)
     assert.equal(c.defeated,true)
-    assert.equal(c.captive,null)
-    if(!bite)assert.equal(events.filter(key=>key==='grab').length,4)
+    assert.equal(events.filter(key=>key===type).length,1)
     const age=t.attack.age
     c.pressSlash(f)
     run(60)
     assert.equal(c.slash,null)
     assert.equal(t.attack.age,age)
     c.reset()
-    assert.equal(c.hearts,4)
     assert.equal(c.defeated,false)
     c.pressSlash(f)
     assert.ok(c.slash)
@@ -380,7 +337,7 @@ for(const heights of [false,true]){
   })
 }
 
-test('the Grand Avenue opening cue gives enough lead time to tap F during a fast pass',()=>{
+test('a frontal double grapple on Grand Avenue cannot pass through the head for a nape cut',()=>{
   const camera=new ChaseCamera(),pilot={root:{},shadow:{}}
   const {world,f}=rig()
   buildCity(null,world,true)
@@ -394,27 +351,62 @@ test('the Grand Avenue opening cue gives enough lead time to tap F during a fast
   camera.update(f,pilot,1,false)
   f.keys.add('KeyQ')
   f.keys.add('KeyE')
-  let cue=null
-  for(let i=0;i<120;i++){
+  const t=c.titans[0]
+  for(let i=0;i<87;i++){
     f.step(dt)
     c.step(f,dt)
-    if(c.prompt&&cue===null)cue=i
-    if(cue!==null&&i===cue+20)c.pressSlash(f)
+    if(i===77)c.pressSlash(f)
     if(i%2)camera.update(f,pilot,dt*2,false)
+    assert.ok(!c.prompt)
+    assert.ok(f.pos.z>t.pos.z)
   }
-  assert.ok(cue!==null)
-  assert.equal(c.titans[0].hp,0)
-  assert.ok(c.slash.point.y>17)
+  assert.equal(t.hp,1)
   assert.ok(f.hooks.some(h=>h.caught))
 })
 
-test('all three Titans chase down a grounded pilot and attack again after the throw',()=>{
+test('a clear pass behind the neck still gives an early slash cue',()=>{
+  const {c,f,t,run}=rig()
+  atNape(f,t,1.5)
+  f.pos.x-=10
+  f.velocity.x=60
+  run(1)
+  assert.ok(c.prompt===t)
+  for(let i=0;i<22;i++){
+    f.pos.x+=60*dt
+    if(i===17)c.pressSlash(f)
+    run(1)
+  }
+  assert.equal(t.hp,0)
+})
+
+test('a long swing correction hits the body, slides along it and ignores fallen or disabled Titans',()=>{
   for(const spec of patrols.slice(0,3)){
-    const {f,t,run,events}=rig(spec)
+    const {c,f,t}=rig(spec)
+    f.combat=c
+    for(const mode of ['live','disabled','fallen']){
+      f.settings.titans=mode!=='disabled'
+      t.hp=mode==='fallen'?0:1
+      f.previous.set(0,t.height*.55,8)
+      f.pos.copy(f.previous).setZ(-8)
+      f.velocity.set(12,0,-68)
+      f.collideTitans()
+      if(mode==='live'){
+        assert.ok(f.pos.z>0)
+        assert.ok(f.velocity.z>-1)
+        assert.ok(f.velocity.x>10)
+      }else assert.equal(f.pos.z,-8)
+    }
+  }
+})
+
+test('all three Titans chase down a grounded pilot and end the run on first contact',()=>{
+  for(const spec of patrols.slice(0,3)){
+    const {f,c,t,run,events}=rig(spec)
+    f.combat=c
     f.pos.z=42
     run(720,true)
-    assert.ok(events.filter(k=>k==='grab').length>=2)
-    assert.ok(events.includes('repel')&&f.pos.z>42)
+    assert.equal(events.filter(k=>k==='grab').length,1)
+    assert.ok(c.defeated)
     assert.equal(events.filter(k=>k==='slash').length,0)
     assert.equal(t.hp,1)
   }

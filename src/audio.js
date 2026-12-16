@@ -108,7 +108,7 @@ export class AudioEngine {
     }else if(key==='warning'){
       play('sawtooth',84,55,.46,.16)
       play('noise',310,660,.52,.61)
-    }else if(key==='grab'||key==='repel'){
+    }else if(key==='grab'||key==='bite'){
       play('noise',1120,143,.44,.69)
       play('triangle',key==='grab'?90:190,48,.36,.51)
     }else if(key==='fall'){

@@ -15,7 +15,7 @@ function rig(assist=false){
   return flight
 }
 
-test('sights default to 15 degrees either side of the view while aiming up or down',()=>{
+test('sights default to 10 degrees either side of the view while aiming up or down',()=>{
   const f=rig()
   for(const pitch of [-1.2,0,.8,1.2]){
     f.yaw=.85
@@ -23,8 +23,8 @@ test('sights default to 15 degrees either side of the view while aiming up or do
     f.basis()
     for(const h of f.hooks){
       near(h.aim.length(),1)
-      near(h.aim.angleTo(f.look),15*Math.PI/180)
-      near(h.aim.dot(f.right),h.side*Math.sin(15*Math.PI/180))
+      near(h.aim.angleTo(f.look),10*Math.PI/180)
+      near(h.aim.dot(f.right),h.side*Math.sin(10*Math.PI/180))
     }
   }
 })
@@ -92,7 +92,7 @@ for(const assist of [false,true]){
       f.acquire(h)
       assert.equal(h.target,wall)
       assert.ok(h.preview.distanceTo(f.origin)>86)
-      near(h.preview.x,h.side*(120+4.65)*Math.tan(15*Math.PI/180))
+      near(h.preview.x,h.side*(120+4.65)*Math.tan(10*Math.PI/180))
       near(h.preview.y,f.sight.y)
       near(h.preview.z,-120)
     }

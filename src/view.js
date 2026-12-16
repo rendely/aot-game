@@ -194,20 +194,13 @@ export class Instruments {
 
   combatHud(f,cam,combat,locked){
     const p=this.ctx,w=this.w,h=this.h
-    const {slash,captive,impact,titans,prompt}=combat
+    const {slash,titans,prompt}=combat
     const scale=clamp(h/810,.88,1.48)
     p.save()
-    if(impact){
-      const glow=p.createRadialGradient(w/2,h/2,h*.3,w/2,h/2,Math.max(w,h)*.58)
-      glow.addColorStop(0,'#e8442200')
-      glow.addColorStop(1,'rgba(235,57,22,'+impact*1.6+')')
-      p.fillStyle=glow
-      p.fillRect(0,0,w,h)
-    }
     const plate=(t,x,y,focus)=>{
       const attack=t.attack
       const warning=attack&&!attack.resolved
-      const message=!t.hp?'DOWN':t===captive?'GRABBED':warning?attack.type.toUpperCase():''
+      const message=!t.hp?'DOWN':warning?attack.type.toUpperCase():''
       const size=focus?168:90
       p.save()
       p.translate(Math.round(x),Math.round(y))
@@ -243,7 +236,7 @@ export class Instruments {
     }
     // Hold the relevant bar on screen through a fast pass, even after its
     // owner's head goes above the camera or behind the pilot.
-    const focus=captive||combat.dash?.t||locked||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
+    const focus=combat.dash?.t||locked||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
       titans.find(t=>t.hp&&t.chasing&&t.pos.distanceToSquared(f.pos)<(t.height+5)**2)
     for(const t of titans){
       if(projectNape(f.world,cam,t,this.to)){
@@ -395,7 +388,7 @@ export class Instruments {
     // zoom can change the screen positions without changing their spread.
     if(fighting){
       if(f.settings.motion&&combat.slash?.point)this.strikeBurst(combat.slash,cam)
-      if(!combat.stunned&&!(combat.slash?.hitAge<.2))this.attackSight(combat,locked)
+      if(!(combat.slash?.hitAge<.2))this.attackSight(combat,locked)
       if(combat.dash)return
     }
     for(const reel of f.hooks){

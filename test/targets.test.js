@@ -9,7 +9,7 @@ import {v} from '../src/math.js'
 const dt=1/120
 function rig(flow=true){
   const world=new World(),events=[]
-  const c=new Combat([{...patrols[0],z:-30,x:8,end:-80}])
+  const c=new Combat([{...patrols[0],z:-30,x:5.3,end:-80}])
   const settings={flow,pull:1.65,gravity:1.6,boost:2.55,grappleSpeed:80,titans:true}
   const f=new Flight(world,settings,{event:k=>events.push(k)},undefined,c)
   f.reset(v(0,13,0))
@@ -34,7 +34,7 @@ for(const flow of [false,true]){
       }
       c.step(f,dt)
     }
-    assert.equal(h.object,t)
+    assert.ok(h.object===t)
     assert.ok(h.node&&h.caught&&f.pull.length()>0)
     assert.ok(ticks*dt<h.launch.distanceTo(h.preview)/f.grappleSpeed)
     const first=h.point.clone(),local=h.local.clone()
@@ -87,7 +87,7 @@ test('the closest visible surface wins and floor hits obey range, aim and cover'
     f.settings.assist=assist
     const far=world.add(0,-60,80,2,45)
     f.acquire(h)
-    assert.equal(h.target,t)
+    assert.ok(h.target===t)
     f.settings.titans=false
     f.acquire(h)
     assert.equal(h.target,far)

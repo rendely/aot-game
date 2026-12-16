@@ -70,6 +70,7 @@ export class Flight {
   boostDirection=v()
   ray=v()
   intent=v()
+  sweep=v()
   pull=v()
   previous=v()
   holdPos=v()
@@ -577,6 +578,48 @@ export class Flight {
     }
   }
 
+  // Sweep the rig in short steps so even a taut rope snapping to length
+  // cannot carry it through a thin limb. Keep velocity along the surface.
+  collideTitans(){
+    if(!this.settings.titans||!this.combat)return
+    const {pos,previous,velocity,span,offset,ray}=this
+    const travel=previous.distanceTo(pos)
+    for(const t of this.combat.titans){
+      if(!t.hp||Math.hypot(pos.x-t.pos.x,pos.z-t.pos.z)>t.height*.75+travel+1||
+          pos.y>t.height*1.15+travel)continue
+      t.body.updateColliders()
+      const steps=Math.max(1,Math.ceil(travel/.35))
+      const step=this.sweep.subVectors(pos,previous).divideScalar(steps)
+      pos.copy(previous)
+      pos.y+=RIG_HEIGHT
+      for(let i=0;i<steps;i++){
+        pos.add(step)
+        for(const {a,b,r} of t.body.colliders){
+          span.subVectors(b,a)
+          const fraction=clamp(offset.subVectors(pos,a).dot(span)/span.lengthSq())
+          const n=ray.copy(offset).addScaledVector(span,-fraction)
+          const radius=r*t.height*.1+.58
+          const distance=n.length()
+          if(distance>=radius)continue
+          if(distance<1e-6)n.copy(this.forward).negate()
+          else n.divideScalar(distance)
+          pos.addScaledVector(n,radius-distance)
+          velocity.addScaledVector(n,-Math.min(0,velocity.dot(n)))
+          step.addScaledVector(n,-Math.min(0,step.dot(n)))
+          if(this.keys.has('Space')&&this.hooks.some(h=>h.caught&&h.object===t)){
+            n.y=0
+            if(n.lengthSq()<.01)n.copy(this.forward).negate()
+            n.normalize()
+            this.jumpOnContact()
+            this.leap.touchWall(this,t,n.x,n.z)
+            this.leap.takeOff(this)
+          }
+        }
+      }
+      pos.y-=RIG_HEIGHT
+    }
+  }
+
   moveDirection(){
     const {keys,intent,forward,right}=this
     const strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
@@ -716,6 +759,7 @@ export class Flight {
     this.previous.copy(pos)
     pos.addScaledVector(vel,dt)
     if(this.swingCount)this.constrainSwing()
+    this.collideTitans()
     const surface=this.resolve(dt,powered||boost)
     // Jump before slide friction. Even a hook still flying to the landing
     // surface must release so it can't reel us back down mid-jump.

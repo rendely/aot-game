@@ -2,13 +2,12 @@ import {clamp,damp,v} from './math.js'
 import {TitanBody,LANDING} from './titans.js'
 
 export const DEFAULT_TURN_TIME=4
-export const SIGHT=80, HEALTH=1, HEARTS=4, CUT_TIME=.36
+export const SIGHT=80, HEALTH=1, CUT_TIME=.36
 // Radius as a fraction of viewport height. The HUD draws this exact circle.
 export const ATTACK_RADIUS=.0225
 const DASH_SPEED=128, CUT_GAP=2.1
 const FALL_TIME=1.85
 const REACH=2.65, ACTIVE=.20, RECOVERY=.44, BUFFER=.10
-const THROW_PROTECTION=.85, STUN=.18
 const MEMORY=2.6
 // Each patrol stays in an open street in both districts, including under the viaduct.
 export const patrols=[
@@ -27,7 +26,7 @@ function titan(spec,index){
   return t
 }
 
-const ray=v(),rayUp=v(0,1,0),lead=v()
+const ray=v(),lead=v()
 // Horizontal cut, descending backhand, rising cut. The blade and spray
 // share the swipe direction even during a dive straight down.
 export function cutAcross(direction,style,out){
@@ -154,16 +153,14 @@ export class Combat {
   reset(){
     this.titans=this.roster.map(titan)
     this.time=0
-    this.hearts=HEARTS
+    this.defeated=false
     this.slash=null
     this.dash=null
     this.nextCut=0
-    this.captive=this.prompt=null
+    this.prompt=null
     this.queued=false
-    this.invulnerable=this.delay=this.impact=this.hitPause=0
+    this.delay=this.hitPause=0
   }
-  get defeated(){return this.hearts===0}
-  get stunned(){return this.captive!==null||this.invulnerable>THROW_PROTECTION-STUN}
 
   aimNape(f,attack=false){
     const {camera,world,grappleRange}=f
@@ -195,13 +192,13 @@ export class Combat {
   }
 
   attackTarget(f){
-    if(!f.settings.titans||this.dash||this.delay||this.defeated||this.stunned)return null
+    if(!f.settings.titans||this.dash||this.delay||this.defeated)return null
     return this.aimNape(f,true)
   }
 
   // Called only on a fresh key press. A late tap can start one follow-up.
   pressSlash(f){
-    if(!f.settings.titans||this.defeated||this.stunned||this.dash)return
+    if(!f.settings.titans||this.defeated||this.dash)return
     if(this.delay>0){
       if(this.delay<=BUFFER)this.queued=true
       return
@@ -286,17 +283,6 @@ export class Combat {
     f.sound.event('fall')
   }
 
-  repel(f,t,bite){
-    const a=ray.subVectors(f.pos,t.pos).setY(0)
-    if(a.lengthSq()<.01)a.set(Math.sin(t.yaw),0,Math.cos(t.yaw))
-    a.normalize()
-    f.velocity.copy(a).multiplyScalar(bite?24:18).setY(bite?12:16)
-    f.grounded=false
-    this.invulnerable=THROW_PROTECTION
-    this.captive=null
-    f.sound.event('repel')
-  }
-
   resolveAttack(f,t,dt){
     const a=t.attack
     a.age+=dt
@@ -314,49 +300,25 @@ export class Combat {
     if(!a.resolved){
       a.resolved=true
       const p=this.body
-      if(!this.captive&&!this.invulnerable&&a.aim.distanceTo(p)<(bite?3:2.9)&&
+      if(a.aim.distanceTo(p)<(bite?3:2.9)&&
           p.y<t.height+2.75&&Math.hypot(p.x-t.pos.x,p.z-t.pos.z)<attackRange(t,p)+1.75&&
           t.chasing&&clearPath(f.world,this.closest.copy(t.pos).setY(p.y),p)){
-        // Damage lands when the hand closes or the bite connects. A throw
-        // only changes velocity, even if the hand held on for many ticks.
-        this.hearts=Math.max(0,this.hearts-(bite?2:1))
-        this.impact=.38
+        this.defeated=true
         this.queued=false
-        this.dash=null
-        if(this.slash&&!this.slash.t)this.slash=null
+        this.prompt=this.dash=this.slash=null
         for(const h of f.hooks)f.detach(h,true)
         f.flow.reset()
         f.leap.reset()
-        f.boosting=f.diving=f.grounded=false
+        f.trick=null
+        f.boosting=f.diving=false
         f.coyote=f.jump=f.slideBrake=0
-        if(this.defeated){
-          this.prompt=null
-          f.velocity.set(0,0,0)
-          f.keys.clear()
-          f.sound.event(bite?'repel':'grab')
-          return
-        }
-        if(bite)this.repel(f,t,true)
-        else{
-          a.held=true
-          this.captive=t
-          a.aim.copy(p)
-          f.velocity.set(0,0,0)
-          f.sound.event('grab')
-        }
+        f.velocity.set(0,0,0)
+        f.keys.clear()
+        f.sound.event(a.type)
+        return
       }
     }
-    if(this.captive===t){
-      // The hand closes in place, then lifts the pilot before the toss.
-      const head=ray.copy(f.pos).setY(f.pos.y+1.8)
-      const lift=dt*4
-      if(f.world.cast(head,rayUp,lift,null,.15)===lift)f.pos.y+=lift
-      f.basis()
-      a.aim.copy(f.origin)
-      f.jump=0
-      if(a.age>=a.windup+.38)this.repel(f,t,false)
-    }
-    if(a.age>a.windup+(a.held?.59:.21)){
+    if(a.age>a.windup+.21){
       t.attack=null
       t.cooldown=.42
     }
@@ -366,8 +328,6 @@ export class Combat {
     if(!f.settings.titans||this.defeated)return
     this.time+=dt
     this.delay=Math.max(0,this.delay-dt)
-    this.impact=Math.max(0,this.impact-dt)
-    this.invulnerable=Math.max(0,this.invulnerable-dt)
     if(this.slash){
       this.slash.age+=dt
       if(this.slash.t)this.slash.hitAge+=dt
@@ -376,7 +336,7 @@ export class Combat {
     if(this.queued&&!this.delay){
       this.queued=false
       // A buffered free swing must never turn into a dash after the tap.
-      if(!this.stunned)this.swing(f,this.nextCut++%3)
+      this.swing(f,this.nextCut++%3)
     }
     const p=f.rigPosition(this.body)
     for(const t of this.titans){
@@ -404,7 +364,7 @@ export class Combat {
       }
       const target=t.chasing?intercept(t,p,f.velocity):t.lastSeen
       walk(t,target,f.world,this.titans,dt,f.settings.turnTime)
-      if(!t.chasing||this.captive||this.invulnerable||t.cooldown||p.y>t.height+2.5)continue
+      if(!t.chasing||t.cooldown||p.y>t.height+2.5)continue
       const dx=p.x-t.pos.x,dz=p.z-t.pos.z,dist=Math.hypot(dx,dz)
       const facing=dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw)
       const bite=p.y>t.height*.73&&p.y<t.height*.98
@@ -417,7 +377,6 @@ export class Combat {
     for(const t of this.titans)if(t.hp)t.body.pose(t,p,this.time)
     for(const h of f.hooks)if(h.caught&&h.node)h.follow()
     this.prompt=null
-    if(this.stunned)return
     if(this.dash)return this.advanceDash(f,dt)
     const active=this.slash&&!this.slash.t&&this.slash.age<=ACTIVE
     if(!active&&this.delay)return
@@ -439,7 +398,7 @@ export class Combat {
     if(nearest)return
     // Preview a pass during the next swing. Only real contact above can deal damage.
     for(const t of this.titans){
-      if(!t.hp||!t.chasing)continue
+      if(!t.hp||!t.chasing||delta.subVectors(p,t.body.nape).dot(t.body.back)<=0)continue
       this.relative.subVectors(f.velocity,t.velocity)
       for(let i=1;i<=4;i++){
         this.future.copy(p).addScaledVector(this.relative,ACTIVE*i/4)

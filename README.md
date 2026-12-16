@@ -10,7 +10,7 @@ Open **index.html** directly in a desktop browser with WebGL 2. Click **Start fl
 
 Six human giants in loincloths patrol each district. Cinder wears red, the broad, bearded Slate wears blue, and Ivory, the fastest, wears green. They sprint to intercept you when they have a clear view within **80 meters**. Duck behind a building or bridge and change direction. They pursue your last visible position for another 2.6 seconds.
 
-Fly behind a Titan and line up the center ring with the gold mark just below its hairline. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. The pilot automatically slashes on contact and peels away. You can let go of F immediately.
+Fly behind a Titan and aim the center ring near the gold mark just below its hairline. The strike targeting area is twice the visible ring's diameter. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. The pilot automatically slashes on contact and peels away. You can let go of F immediately.
 
 The ring works with Aim assist on or off, in both Flow and Classic. You need a visible neck mark and a clear path from the pilot. Gravity, incoming momentum and held movement keys have no effect during the rush. A wall or low bridge can interrupt it.
 

@@ -3,8 +3,10 @@ import {TitanBody,LANDING} from './titans.js'
 
 export const DEFAULT_TURN_TIME=4
 export const SIGHT=80, HEALTH=1, CUT_TIME=.36
-// Radius as a fraction of viewport height. The HUD draws this exact circle.
+// Radius as a fraction of viewport height. The HUD draws this circle.
 export const ATTACK_RADIUS=.0225
+// The invisible strike target has twice the diameter of the visible ring.
+export const STRIKE_RADIUS=ATTACK_RADIUS*2
 const DASH_SPEED=128, CUT_GAP=2.1
 const FALL_TIME=1.85
 const REACH=2.65, ACTIVE=.20, RECOVERY=.44, BUFFER=.10
@@ -172,9 +174,9 @@ export class Combat {
     for(const t of this.titans){
       if(!projectNape(world,camera,t,screen))continue
       // Hooks use the middle fifth of each axis. A strike requires the
-      // actual center sight, with equal tolerances in horizontal/vertical pixels.
+      // center sight's enlarged target, with equal horizontal/vertical tolerances.
       const score=(screen.x*camera.aspect)**2+screen.y**2
-      if(attack?score>(2*ATTACK_RADIUS)**2+1e-12:
+      if(attack?score>(2*STRIKE_RADIUS)**2+1e-12:
         Math.max(Math.abs(screen.x),Math.abs(screen.y))>.2+1e-9)continue
       const {nape,back}=t.body
       const distance=origin.distanceTo(nape)

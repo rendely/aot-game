@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Scene} from 'three'
-import {ATTACK_RADIUS,Combat,patrols,projectNape} from '../src/combat.js'
+import {ATTACK_RADIUS,STRIKE_RADIUS,Combat,patrols,projectNape} from '../src/combat.js'
 import {Flight} from '../src/flight.js'
 import {Pilot} from '../src/pilot.js'
 import {TitanView} from '../src/titans.js'
@@ -41,6 +41,7 @@ function rig(spec=patrols[0],config={}){
 
 test('the F sight is a circle in screen pixels, independent of hook assist and range',()=>{
   const {f,cam,combat:c,t,aim}=rig()
+  assert.equal(STRIKE_RADIUS,ATTACK_RADIUS*2)
   for(const [aspect,roll,fov] of [[1,0,50],[16/9,.12,70],[2.44,-.23,82]]){
     cam.aspect=aspect
     cam.rotation.z=roll
@@ -50,9 +51,9 @@ test('the F sight is a circle in screen pixels, independent of hook assist and r
       f.settings.assist=assist
       f.settings.grappleRange=20
       for(const [x,y] of [[1,0],[0,-1],[-.6,.8]]){
-        aim(ATTACK_RADIUS*x,ATTACK_RADIUS*y)
+        aim(STRIKE_RADIUS*x,STRIKE_RADIUS*y)
         assert.ok(c.attackTarget(f)===t)
-        aim(ATTACK_RADIUS*x*1.01,ATTACK_RADIUS*y*1.01)
+        aim(STRIKE_RADIUS*x*1.01,STRIKE_RADIUS*y*1.01)
         assert.equal(c.attackTarget(f),null)
       }
     }

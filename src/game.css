@@ -73,12 +73,20 @@ output{font-variant-numeric:tabular-nums;color:var(--gold)}
 #speed{position:absolute;left:3vw;bottom:4.2vh;font-weight:800;text-transform:uppercase;font-style:italic;text-shadow:0 2px 6px #0017328f;line-height:1}
 #speed strong{font-size:2.45em;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
 #speed span{font-size:.75em;margin-left:.65em;letter-spacing:.075em}
+#fuel{position:absolute;left:3vw;top:4vh;background:#0b1b2ded;border-left:.2em solid #44ffda;padding:.67em 1em;width:11em;clip-path:polygon(0 0,100% 0,95% 100%,0 100%)}
+#gas{color:#44ffda;font-weight:800;text-transform:uppercase;font-size:.88em;letter-spacing:.09em}
+#gas[data-low=true]{color:#ffbc51}
+#gasValue{float:right;font-variant-numeric:tabular-nums}
+#gasTrack{margin-top:.36em;height:.54em;background:#415161;transform:skewX(-12deg)}
+#gasFill{height:100%;background:currentColor;transform-origin:left}
+#refillGuide{display:flex;gap:.55em;align-items:center;font-size:.85em;font-weight:650;margin-top:.36em}
+#bearing{font-size:1.45em;line-height:1;color:#44ffda}
 #down{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;background:radial-gradient(#09172966,#0b1023bd);text-shadow:0 2px 12px #07101f}
 #down strong{font-size:3.8em;font-weight:900;line-height:1;font-style:italic;text-transform:uppercase;letter-spacing:-.03em}
 #down div{padding:.9em 1.45em;font-weight:600;background:#0b1b2ded;border-top:.2em solid var(--gold)}
 #down kbd{margin-right:.4em;color:var(--gold)}
 #down kbd+kbd{margin-left:1.6em}
-#down:not([hidden])~:is(#speed,#notice,#hints){display:none}
+#down:not([hidden])~:is(#fuel,#speed,#notice,#hints){display:none}
 #hints,#notice{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:1.35em;align-items:center;border-radius:.3em;white-space:nowrap;background:#071826ba;transition:opacity .6s;padding:.74em 1.15em;font-size:.83em}
 #hints{bottom:4vh}
 #hints kbd{margin-right:.43em}

@@ -192,7 +192,7 @@ export class Combat {
   }
 
   attackTarget(f){
-    if(!f.settings.titans||this.dash||this.delay||this.defeated)return null
+    if(!f.settings.titans||!f.canStrike||this.dash||this.delay||this.defeated)return null
     return this.aimNape(f,true)
   }
 

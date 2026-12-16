@@ -228,3 +228,17 @@ test('rush, contact, recovery and ordinary swings keep all three blade trails fi
     assert.ok(hit&&trail)
   }
 })
+
+test('a boost strike pays once up front, and an empty tank still permits manual cuts',()=>{
+  for(const gas of [0,4,5,100]){
+    const {f,combat:c,t,tick}=rig()
+    f.gasFraction=gas/100
+    assert.equal(!!c.attackTarget(f),gas>=5)
+    c.pressSlash(f)
+    assert.equal(!!c.dash,gas>=5)
+    if(gas<5)assert.ok(c.slash)
+    tick(45)
+    assert.equal(t.hp,gas>=5?0:1)
+    assert.equal(f.gas,gas>=5?gas-5:gas)
+  }
+})

@@ -2,6 +2,7 @@ import { v, clamp, damp } from './math.js'
 import { LIMIT, roofAt, spawn } from './world.js'
 import { Flow } from './flow.js'
 import { JUMP_BUFFER, SurfaceJump } from './jump.js'
+import {DEFAULT_GAS,STRIKE_GAS} from './gas.js'
 import { Rope } from './rope.js'
 
 export const DEFAULT_GRAPPLE_RANGE=100
@@ -93,6 +94,7 @@ export class Flight {
     this.reset()
   }
   reset(start=spawn){
+    this.gasFraction=1
     this.trick=null
     this.flow.reset()
     this.leap.reset()
@@ -146,6 +148,20 @@ export class Flight {
     // Offset perpendicular to the view so pitching up keeps the V open.
     const spread=Math.tan((this.settings.grappleAngle??DEFAULT_GRAPPLE_ANGLE)*Math.PI/360)
     for(const h of this.hooks)h.aim.copy(this.look).addScaledVector(this.right,h.side*spread).normalize()
+  }
+
+  get capacity(){return this.settings.gasCapacity??DEFAULT_GAS}
+  get gas(){return this.gasFraction*this.capacity}
+  get canStrike(){return this.gas>=STRIKE_GAS}
+  consume(units){
+    this.gasFraction=Math.max(0,this.gasFraction-units/this.capacity)
+    if(this.gasFraction>1e-10)return
+    this.gasFraction=0
+    this.boosting=this.diving=false
+    for(const h of this.hooks){
+      this.detach(h,true)
+      h.target=null
+    }
   }
 
   get grappleRange(){return this.settings.grappleRange??DEFAULT_GRAPPLE_RANGE}
@@ -274,6 +290,7 @@ export class Flight {
   }
 
   fire(h,boost=false){
+    if(!this.gas)return
     h.rope.clear()
     h.swing||=boost
     h.active=true
@@ -395,6 +412,7 @@ export class Flight {
   // winch. A perpendicular catch can bend a fast pass without adding speed.
   cables(dt,diving,boost=false){
     const {origin,velocity:vel,forward,settings,hooks,grappleRange:range}=this
+    let cost=0
     const speed=Math.hypot(vel.x,vel.z)
     const key=curveKey(settings),curve=settings[key]??curveDefaults[key]
     this.pull.set(0,0,0)
@@ -413,12 +431,16 @@ export class Flight {
       h.held=down
       h.cooldown-=dt
       if(h.returning){this.retract(h,dt);continue}
+      if(!this.gas){h.target=null;continue}
       if(!h.active){
         const ready=down&&!h.blocked&&h.cooldown<=0
         if(scan||pressed||(h.targetNode&&down&&!h.blocked))this.acquire(h)
         // A queued transfer may have picked a wall before the mark entered view.
         else if(ready)this.preferNape(h)
-        if(ready&&h.target)this.fire(h,boost)
+        if(ready&&h.target){
+          this.fire(h,boost)
+          cost+=1.5
+        }
         if(!h.active) continue
       }
       h.age+=dt
@@ -498,6 +520,10 @@ export class Flight {
         }
       }
     }
+    // A launch costs gas even if the line immediately releases. A passive
+    // swing or brace uses no winch power.
+    for(const h of hooks)if(h.caught&&!h.pinned&&!h.swing&&settings.pull>0)cost+=2.5*dt
+    if(cost)this.consume(cost)
     const brace=this.roofHook
     if(brace){
       // A staggered second shot can finish travelling after touchdown.
@@ -655,6 +681,7 @@ export class Flight {
   }
 
   beginDash(direction,speed,duration){
+    this.consume(STRIKE_GAS)
     for(const h of this.hooks){
       this.detach(h,true)
       h.target=h.targetNode=null
@@ -705,8 +732,8 @@ export class Flight {
       this.trick.age+=dt
       if(!settings.tricks||this.grounded||this.wallHook||this.trick.age>=this.trick.duration)this.trick=null
     }
-    const boost=keys.has('ShiftLeft')||keys.has('ShiftRight')
-    const dive=!boost&&(keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'))
+    let boost=this.gas>0&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))
+    const dive=this.gas>0&&!boost&&(keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'))
     this.landing=damp(this.landing,0,10,dt)
     this.nearWall=Math.max(0,this.nearWall-dt)
     this.coyote-=dt
@@ -722,8 +749,10 @@ export class Flight {
       this.holdWall(dt)
       return
     }
+    boost=boost&&this.gas>0
+    const ignition=boost&&!this.boosting
     const burstScale=settings.flow?this.flow.jet(this,boost,hooked):1
-    if(boost&&!this.boosting){
+    if(ignition){
       this.sound.event('boost')
       const burst=this.grounded?GROUND_BURST:AIR_BURST
       vel.addScaledVector(this.boostDirection,burst*settings.boost*burstScale)
@@ -732,7 +761,7 @@ export class Flight {
       this.coyote=0
     }
     this.boosting=boost
-    this.diving=dive&&!this.grounded
+    this.diving=dive&&!this.grounded&&this.gas>0
     if(!this.grounded)this.slideBrake=0
     if(!powered||this.slideBrake)this.groundMotion(dt)
     const lateral=vel.dot(right)
@@ -744,6 +773,7 @@ export class Flight {
     }
     if(boost)vel.addScaledVector(this.boostDirection,BOOST_THRUST*dt*settings.boost)
     if(this.diving)vel.y-=36*dt*settings.boost
+    if(boost||this.diving)this.consume((ignition?1:0)+(boost?8:5)*dt)
     if(settings.flow){
       this.flow.finish(this,dt,hooked)
     }else{

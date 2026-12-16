@@ -1,3 +1,4 @@
+import {DEFAULT_GAS} from './gas.js'
 import {routes} from './city.js'
 import {stage} from './stage.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED} from './flight.js'
@@ -10,7 +11,7 @@ import {clamp} from './math.js'
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
   grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gravity:1.6,assist:true,chain:false,markers:true,motion:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
+  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,markers:true,motion:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -20,6 +21,7 @@ const fields=[
   ['pull','Hook pull',0,4,.01],['grappleSpeed','Grapple speed',80,1000,10],
   ['grappleRange','Max grapple range',20,300,5],
   ['grappleAngle','Grapple V angle',4,80,1],
+  ['gasCapacity','Gas capacity',25,300,5],
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['turnTime','Titan 180° turn time',.5,8,.1],
@@ -66,6 +68,7 @@ function options(){
         const value=settings[key]
         if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
         else if(key==='wallRebound')readout.textContent=value+'%'
+        else if(key==='gasCapacity')readout.textContent=value+' units'
         else if(key==='turnTime')readout.textContent=value.toFixed(1)+' s'
         else if(key==='grappleSpeed')readout.textContent=value+' m/s'
         else if(key==='grappleRange')readout.textContent=value+' m'
@@ -129,6 +132,22 @@ function init(){
     clearTimeout(timer)
     timer=setTimeout(()=>$('notice').style.opacity=0,2850)
   }
+  function showGas(){
+    const percent=Math.ceil(100*flight.gasFraction)
+    const tank=$('gas')
+    tank.setAttribute('aria-valuenow',String(percent))
+    tank.dataset.low=String(percent<=25)
+    $('gasValue').textContent=percent?percent+'%':'EMPTY'
+    $('gasFill').style.transform='scaleX('+flight.gasFraction+')'
+    const target=game.refills.nearest
+    $('refillGuide').hidden=percent>25||!target
+    if(percent<=25&&target){
+      const offset=flight.offset.subVectors(target,flight.pos)
+      const turn=Math.atan2(offset.dot(flight.right),offset.dot(flight.forward))
+      $('bearing').style.transform='rotate('+turn+'rad)'
+      $('distance').textContent='Refill · '+Math.round(offset.length())+' m'
+    }
+  }
   function showDefeat(){
     if($('down').hidden===!combat.defeated)return
     $('down').hidden=!combat.defeated
@@ -159,6 +178,7 @@ function init(){
     combat.reset()
     showDefeat()
     flight.reset(routes[i].start)
+    game.refills.reset()
     game.resetCamera(flight)
     hud.jets.length=0
     accumulator=0
@@ -357,10 +377,12 @@ function init(){
         }
         flight.step(step)
         combat.step(flight,step)
+        if(!combat.defeated)game.refills.step(flight,step)
       }
       dt=Math.max(0,dt-held)
       gameTime+=dt
       showDefeat()
+      showGas()
       sound.update(flight,!combat.defeated)
     }
     const animate=(playing||intro)&&!combat.defeated

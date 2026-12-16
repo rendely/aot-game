@@ -24,6 +24,12 @@ Watch for **BITE** near the face or **GRAB** down low and just above the head. T
 
 Press **R** to restart the route and respawn all six Titans. Use the **Titans** button on the start or pause menu for free flight. Turning Titans back on starts a fresh set of patrols.
 
+### Gas
+
+Each route starts with a full tank. Set **Gas capacity** in Flight tuning from 25 to 300 units (default 100). Adjusting it mid-run keeps the same percentage. Each hook costs 1.5 units to launch and 2.5 per second of powered pull. Boost costs 1 unit to start and 8 per second. A dive uses 5 per second and a boost strike costs 5 up front. Swinging and bracing are free.
+
+Run or fly through a teal canister under a floating diamond for a full refill. Look on streets and roof ridges in both districts. Canisters return after 30 seconds. At 25% the arrow points toward the nearest available street refill. At zero, the hooks retract and jets cut out. You can still run, jump and slash. With less than 5 units, F only slashes.
+
 ### Flying
 
 From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Tap **Shift** to boost 60° above horizontal in the direction you face. Looking down, diving, swinging or releasing a hook never changes that angle. Your existing momentum still affects your path. In the air, only hooks and jets provide thrust. WASD works on solid ground.

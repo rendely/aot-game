@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {Refills,canisterView} from './gas.js'
 import {World} from './world.js'
 import {buildCity} from './city.js'
 import {makeSky} from './sky.js'
@@ -18,7 +19,9 @@ export function stage(canvas,heights){
     if(district)scene.remove(district.group)
     if(!districts.has(heights)){
       const group=new T.Group(),world=new World()
-      districts.set(heights,{group,world,flags:buildCity(group,world,heights)})
+      const flags=buildCity(group,world,heights)
+      const refills=new Refills(world)
+      districts.set(heights,{group,world,flags,refills,canisters:canisterView(group,refills)})
     }
     district=districts.get(heights)
     scene.add(district.group)
@@ -38,6 +41,7 @@ export function stage(canvas,heights){
   }
   resize()
   return {
+    get refills(){return district.refills},
     renderer,get world(){return district.world},selectDistrict,cam,pilot,combat,resize,
     resetCamera(f){
       pilot.yaw=0
@@ -55,6 +59,7 @@ export function stage(canvas,heights){
       blood.update(combat,dt)
       sky(t,cam)
       district.flags(t)
+      district.canisters(t)
       renderer.render(scene,cam)
     }
   }

@@ -81,6 +81,7 @@
     <p>With Aim assist on, center the gold neck mark to target it with either hook. Fire both hooks to pull straight toward the mark.</p>
     <p>Titans take four seconds to turn around by default. Change their 180° turn time in Flight tuning. Boost clear of a grab or bite before the yellow line fills.</p>
     <p>One grab or bite ends the run. Press R to retry. You can slide along Titans or hold Space to kick off a hooked Titan.</p>
+    <p>Hooks, jets and boost strikes use gas. Fly or run through a teal canister for a full tank. At 25% gas, follow the arrow to a street refill. Running, jumping and close slashes always work.</p>
     <p>Hold both hooks to launch. Boost while hooked to stop reeling and swing. Release and fire a hook again to restore its pull. In Flow, tap Shift just after release for an extra upward push.</p>
     <p>Aim either hook at a building, the street or a Titan. Hooks follow moving body parts. Hold Space while grappling to jump as soon as you touch a surface. Keep Space released to brace against a hooked wall or roof.</p>
     <p>Tap Space for a short jump. Build speed for a stronger jump and hold WASD to aim it. Facing a wall, tap Space to climb, add A or D to travel along it, or hold S to kick back.</p>
@@ -111,6 +112,13 @@
   <div id="down" role="alert" hidden>
     <strong>Pilot down</strong>
     <div><kbd>R</kbd> Restart route <kbd>Esc</kbd> Menu</div>
+  </div>
+  <div id="fuel">
+    <div id="gas" role="meter" aria-label="Gas remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+      Gas <strong id="gasValue">100%</strong>
+      <div id="gasTrack"><div id="gasFill"></div></div>
+    </div>
+    <div id="refillGuide" hidden><span id="bearing">↑</span><span id="distance"></span></div>
   </div>
   <div id="speed"><strong>0</strong><span>km/h</span><div id="mode">Flow</div></div>
   <div id="hints"><span><kbd>LMB</kbd><kbd>RMB</kbd> Hook</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Dive</span><span id="cutHint"><kbd>F</kbd> Strike</span><span><kbd>Esc</kbd> Pause</span></div>

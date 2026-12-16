@@ -105,6 +105,10 @@ export class AudioEngine {
       play('sine',pitch*1.573,pitch*1.566,.74,.06,.008,{pan:side*.4,body:.42})
       play('sine',pitch*1.006,pitch*.998,.91,.064,.09,{pan:-side*.68,body:.41})
       play('noise',5900,570,.48,.31,.065,{pan:-side*.68,body:.34})
+    }else if(key==='refill'){
+      play('noise',2800,650,.25,.23)
+      play('sine',660,660,.2,.2)
+      play('sine',990,990,.34,.18,.09)
     }else if(key==='warning'){
       play('sawtooth',84,55,.46,.16)
       play('noise',310,660,.52,.61)

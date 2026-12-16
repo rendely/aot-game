@@ -79,6 +79,8 @@ export class Flight {
   keys=new Set()
   flow=new Flow()
   leap=new SurfaceJump()
+  tricks=[]
+  trick=null
 
   constructor(world,settings={},sound,camera=this.origin,combat=null){
     this.world=world
@@ -90,6 +92,7 @@ export class Flight {
     this.reset()
   }
   reset(start=spawn){
+    this.trick=null
     this.flow.reset()
     this.leap.reset()
     this.pos.copy(start)
@@ -114,6 +117,16 @@ export class Flight {
         caught:false,returning:false,target:null,object:null,node:null,targetNode:null,napeAim:false,age:0,cooldown:0,last:null})
     }
     this.basis()
+  }
+
+  // Draw without replacement. A normal launch gets a timer too, so a
+  // simultaneous jump and boost only draw once.
+  startTrick(){
+    if(!this.settings.tricks||this.trick||this.combat?.dash)return
+    if(!this.tricks.length)this.tricks.push('front','back','left','right',null,null)
+    const [kind]=this.tricks.splice(Math.floor(Math.random()*this.tricks.length),1)
+    const airtime=2*this.velocity.y/(24*this.settings.gravity)
+    this.trick={kind,age:0,duration:clamp(airtime*.88,.38,.58)}
   }
 
   rigPosition(out){
@@ -604,6 +617,7 @@ export class Flight {
       h.target=h.targetNode=null
       h.swing=h.napeAim=false
     }
+    this.trick=null
     this.flow.reset()
     this.leap.reset()
     this.slideBrake=this.jump=this.coyote=this.landing=this.nearWall=this.bank=this.swingCount=0
@@ -644,6 +658,10 @@ export class Flight {
     this.basis()
     // Combat moves the pilot once the Titan's neck has been posed this tick.
     if(this.combat?.dash)return
+    if(this.trick){
+      this.trick.age+=dt
+      if(!settings.tricks||this.grounded||this.wallHook||this.trick.age>=this.trick.duration)this.trick=null
+    }
     const boost=keys.has('ShiftLeft')||keys.has('ShiftRight')
     const dive=!boost&&(keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'))
     this.landing=damp(this.landing,0,10,dt)
@@ -666,6 +684,7 @@ export class Flight {
       this.sound.event('boost')
       const burst=this.grounded?GROUND_BURST:AIR_BURST
       vel.addScaledVector(this.boostDirection,burst*settings.boost*burstScale)
+      if(!this.grounded)this.startTrick()
       this.grounded=false
       this.coyote=0
     }

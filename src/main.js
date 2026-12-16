@@ -10,7 +10,7 @@ import {clamp} from './math.js'
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
   grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gravity:1.6,assist:true,chain:false,markers:true,motion:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
+  gravity:1.6,assist:true,chain:false,markers:true,motion:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -23,7 +23,7 @@ const fields=[
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['turnTime','Titan 180° turn time',.5,8,.1],
-  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['motion','Camera roll, speed zoom & trails']
+  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['tricks','Aerial flips & spins'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
 try{

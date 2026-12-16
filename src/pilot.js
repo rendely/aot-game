@@ -182,7 +182,8 @@ export class Pilot {
   yaw=0
   constructor(scene){
     this.root=joint(scene)
-    const hips=this.hips=joint(this.root,0,.94,0)
+    this.pivot=joint(this.root,0,.94,0)
+    const hips=this.hips=joint(this.pivot)
     const chest=this.chest=joint(hips)
     const head=this.head=joint(chest,0,.665,0)
     ball(hips,navy,0,.015,0,.23,.16,.164)
@@ -280,7 +281,15 @@ export class Pilot {
     const kick=swing*clamp(1-Math.abs(f.velocity.y)/10)
     const leap=f.leap.pulse*(1-grip)*(1-slide)
     const lean=fly*clamp(.31+this.speed*.014-f.velocity.y*.018-swing*.19,.12,1.31)
-    this.hips.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
+    // Rotate the skeleton about the belt, leaving camera and physics level.
+    const trick=f.settings.tricks&&!intro&&!wall&&!f.grounded&&!cutting&&f.trick
+    const progress=trick?.kind?clamp(trick.age/trick.duration):0
+    const turnAngle=2*Math.PI*progress*progress*(3-2*progress)
+    const tuck=Math.sin(Math.PI*progress)**2
+    const flip=trick?.kind==='front'||trick?.kind==='back'
+    const angle=trick?.kind==='front'||trick?.kind==='left'?-turnAngle:turnAngle
+    this.pivot.rotation.set(flip?angle:0,flip?0:angle,0)
+    this.pivot.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
     this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
     this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34
     const wind=clamp(phase*8)*clamp((1-phase)*3.3)
@@ -289,7 +298,7 @@ export class Pilot {
     this.hips.rotation.z+=.25*twist
     this.chest.rotation.y=.76*twist
     this.chest.rotation.z=(cut?.style===0 ? .1 : .36)*twist
-    this.chest.rotation.x-=.2*wind
+    this.chest.rotation.x-=.2*wind+(flip?.48:.12)*tuck
     this.head.rotation.x=.06+lean*.46-f.pitch*.35
     this.head.rotation.y=intro?-.21+.084*Math.sin(.82*t):clamp(Math.sin(f.yaw-this.yaw),-.7,.7)
     for(const {hip,knee,s} of this.legs){
@@ -301,6 +310,8 @@ export class Pilot {
       hip.rotation.x+=fly*twist*s*.54
       knee.rotation.x-=fly*wind*(s>0?.54:.17)
       knee.rotation.x+=kick*.39+leap*(s>0?-.61:.48)
+      hip.rotation.x+=tuck*(flip?1.42:s>0?.86:.12)
+      knee.rotation.x-=tuck*(flip?1.1:.48)
       knee.rotation.x-=slide*(s>0?.18:1.58)+grip*(1.05+.24*s)
     }
     for(const arm of this.arms){
@@ -309,7 +320,7 @@ export class Pilot {
       arm.z=damp(arm.z,s*(.299+fly*(aim?.55:.36)),11,dt)
       const drive=aim?0:leap*(s>0?-.65:1.65)
       arm.x=damp(arm.x,-.18-run*.62*s*Math.sin(f.runCycle)+fly*(aim?1.05:-.4)+grip*1.84+slide*s*.84+drive,12,dt)
-      shoulder.rotation.set(arm.x,0,arm.z)
+      shoulder.rotation.set(arm.x+tuck*(flip?.95:.3),0,arm.z*(1-.64*tuck))
       elbow.rotation.x=.513+run*.55+fly*.148+grip*.77+leap*.45
       if(s<0){
         shoulder.rotation.z-=wind*.75

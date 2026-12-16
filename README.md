@@ -34,6 +34,8 @@ Tap **Shift** while grappling to switch each held hook to a swing. The cable sto
 
 Each cable can bend around **one edge**. Hook a rooftop from above, tap Shift, then drop past the lip while holding the hook. The cable slides along the edge as you move. The part lying on the roof uses up some of your swing length. Swing back into view of the anchor and the line straightens automatically. Release to reel the hook back around the edge.
 
+**Aerial flips & spins** in Flight tuning shuffles forward flips, backflips, left and right spins, and two ordinary launches across six jumps or midair boosts. The camera and flight path stay steady. Uncheck it to skip tricks.
+
 Tap **Space** on a street or roof for a short jump. At default gravity, a standing jump rises about 1.45 meters. Press **WASD** and Space together from rest to take a small step into the jump. Above 7 m/s of horizontal speed, the jump gets progressively stronger, reaching full power at 16 m/s. Falling straight down adds no power.
 
 At speed, Space alone keeps your horizontal momentum and adds lift. Hold **WASD** at takeoff for a directional push with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.

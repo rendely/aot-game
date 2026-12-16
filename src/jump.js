@@ -115,6 +115,7 @@ export class SurfaceJump {
     this.carry=0
     f.coyote=f.jump=f.nearWall=f.slideBrake=f.landing=0
     f.grounded=false
+    f.startTrick()
     f.sound.event('jump',0,power)
     return true
   }

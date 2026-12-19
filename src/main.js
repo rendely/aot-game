@@ -1,7 +1,7 @@
 import {DEFAULT_GAS} from './gas.js'
 import {routes} from './city.js'
-import {stage} from './stage.js'
-import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED} from './flight.js'
+import {stage,tick} from './stage.js'
+import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED,DEFAULT_RELEASE_ANGLE} from './flight.js'
 import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
 import {DEFAULT_TURN_TIME} from './combat.js'
@@ -10,22 +10,31 @@ import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
 const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
-  grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,markers:true,motion:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
+  grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,releaseAngle:DEFAULT_RELEASE_ANGLE,
+  boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
+  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,markers:true,motion:true,bulletTime:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
   ramp:'Ease into the swing, reaching full pull in 0.2 s.'
 }
+const rangeHints={
+  grappleSpeed:'Sets launch and return speed. Hook pull starts on contact.',
+  releaseAngle:'Each hook releases when its rope turns past this angle from launch. Lower it to coast sooner.',
+  jumpBias:'At speed, hold WASD to aim or tap Space alone for height.',
+  wallRebound:'Lower for more lift. At 100%, you bounce back at full impact speed.'
+}
 const fields=[
   ['pull','Hook pull',0,4,.01],['grappleSpeed','Grapple speed',80,1000,10],
   ['grappleRange','Max grapple range',20,300,5],
   ['grappleAngle','Grapple V angle',4,80,1],
+  ['releaseAngle','Grapple release angle',0,180,1],
   ['gasCapacity','Gas capacity',25,300,5],
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['turnTime','Titan 180° turn time',.5,8,.1],
-  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['tricks','Aerial flips & spins'],['motion','Camera roll, speed zoom & trails']
+  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['tricks','Aerial flips & spins'],
+  ['bulletTime','Bullet time on locked strikes'],['motion','Camera roll, speed zoom & trails']
 ]
 const settings={...defaults}
 try{
@@ -72,6 +81,7 @@ function options(){
         else if(key==='turnTime')readout.textContent=value.toFixed(1)+' s'
         else if(key==='grappleSpeed')readout.textContent=value+' m/s'
         else if(key==='grappleRange')readout.textContent=value+' m'
+        else if(key==='releaseAngle')readout.textContent=value===180?'180° · Off':value+'°'
         else if(key==='grappleAngle'){
           readout.className='grappleAngle'
           readout.style.setProperty('--half-angle',value/2+'deg')
@@ -96,12 +106,10 @@ function options(){
       input.onchange=()=>{settings[key]=input.checked;save()}
     }
     row.append(input)
-    if(key==='jumpBias'||key==='wallRebound'||key==='grappleSpeed'){
+    if(rangeHints[key]){
       const hint=document.createElement('span')
       hint.className='jumpHint'
-      hint.textContent=key==='grappleSpeed'?'Sets launch and return speed. Hook pull starts on contact.'
-        :key==='jumpBias'?'At speed, hold WASD to aim or tap Space alone for height.'
-        :'Lower for more lift. At 100%, you bounce back at full impact speed.'
+      hint.textContent=rangeHints[key]
       row.append(hint)
     }
     $('options').append(row)
@@ -149,8 +157,9 @@ function init(){
     }
   }
   function showDefeat(){
-    if($('down').hidden===!combat.defeated)return
-    $('down').hidden=!combat.defeated
+    $('inflight').classList.toggle('captured',combat.defeated)
+    if($('down').hidden===!combat.over)return
+    $('down').hidden=!combat.over
     if(!intro)$('start').querySelector('span').textContent=combat.defeated?'Restart route':'Resume flight'
   }
   function labels(){
@@ -183,7 +192,8 @@ function init(){
     hud.jets.length=0
     accumulator=0
     dirty=true
-    if(playing)notice(routes[i].name+' · '+routes[i].hint)
+    const hint=i===1&&settings.titans?'Bastion guards the square beyond the bridges.':routes[i].hint
+    if(playing)notice(routes[i].name+' · '+hint)
   }
   function district(heights){
     if(heights!==settings.heights){
@@ -351,44 +361,36 @@ function init(){
 
   const speed=$('speed').querySelector('strong')
   function frame(now){
-    if(!dirty&&(combat.defeated||(!playing&&(!intro||now-prev<1000/31)))){
+    if(!dirty&&(combat.over||(!playing&&(!intro||now-prev<1000/31)))){
       requestAnimationFrame(frame)
       return
     }
     dirty=false
     let dt=Math.min(.066,Math.max(0,(now-prev)/1000))
     prev=now
-    if(playing&&!combat.defeated){
-      if(freeCursor){
+    if(playing&&!combat.over){
+      if(freeCursor&&!combat.defeated){
         const edge=n=>Math.sign(n)*clamp((Math.abs(n)-.085)/.915)**1.32
         flight.yaw-=edge(cursorX)*dt*3.44*settings.sensitivity
         flight.pitch=clamp(flight.pitch-edge(cursorY)*dt*2.4*settings.sensitivity,-1.24,1.23)
       }
       accumulator+=dt
-      let held=0
-      while(accumulator>=step&&!combat.defeated){
+      dt=0
+      // Keep sampling at 120 Hz in real time. Shorter simulation steps keep
+      // the camera, physics and particles smooth even at the slowest point.
+      while(accumulator>=step&&!combat.over){
         accumulator-=step
-        // Hold the exact contact pose for a few ticks. Keep input and audio
-        // live, and never pay back the held frames as extra movement.
-        if(combat.hitPause>1e-6){
-          combat.hitPause=Math.max(0,combat.hitPause-step)
-          held+=step
-          continue
-        }
-        flight.step(step)
-        combat.step(flight,step)
-        if(!combat.defeated)game.refills.step(flight,step)
+        dt+=tick(flight,game.refills,step)
       }
-      dt=Math.max(0,dt-held)
       gameTime+=dt
       showDefeat()
-      showGas()
-      sound.update(flight,!combat.defeated)
+      if(!combat.defeated)showGas()
+      sound.update(flight,!combat.over)
     }
     const animate=(playing||intro)&&!combat.defeated
     if(animate)animationTime+=dt
     game.paint(flight,animationTime,animate?dt:0,intro)
-    if(playing&&combat.defeated)hud.ctx.clearRect(0,0,innerWidth,innerHeight)
+    if(playing&&combat.defeated)hud.capture(combat.capture,settings.motion)
     else if(playing){
       hud.draw(flight,game.cam,game.pilot,gameTime,dt,combat)
       const value=Math.round(flight.velocity.length()*3.6)

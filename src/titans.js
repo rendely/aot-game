@@ -1,10 +1,11 @@
 import * as T from 'three'
-import {clamp,lerp,v} from './math.js'
+import {clamp,lerp,smooth,v} from './math.js'
 
 const palettes={
   Cinder:{skin:0xc68159,hair:0x3d211c,locks:0x5a3020,cloth:0x932e21,hem:0xf5b568,width:1},
   Slate:{skin:0x95583f,hair:0x211a21,locks:0x302329,cloth:0x273555,hem:0xb9c9d9,width:1.16},
-  Ivory:{skin:0xe8ac82,hair:0x9d652d,locks:0xd39443,cloth:0x14605d,hem:0xf9d593,width:.89}
+  Ivory:{skin:0xe8ac82,hair:0x9d652d,locks:0xd39443,cloth:0x14605d,hem:0xf9d593,width:.89},
+  Bastion:{skin:0x965137,hair:0xced0ca,locks:0xfff4de,cloth:0x432649,hem:0xffbf46,width:1.1}
 }
 
 // Horizontal elliptical sections, from the lowest ring to the highest.
@@ -44,6 +45,7 @@ const shapes={
   shin:profile([[-2.22,.22,.23],[-1.84,.215,.25],[-1.24,.299,.33,-.04],[-.74,.39,.445,-.079],[-.28,.35,.37],[-.04,.305,.33]]),
   upper:profile([[-1.75,.265,.26],[-1.43,.31,.315],[-1.05,.416,.435],[-.7,.402,.416],[-.38,.46,.48],[.05,.43,.47]]),
   forearm:profile([[-1.56,.195,.207],[-1.3,.22,.245],[-.91,.29,.33],[-.45,.35,.403],[-.17,.335,.324],[0,.26,.27]]),
+  band:profile([[-.5,.94,.94],[-.39,1,1],[.39,1,1],[.5,.94,.94]],16),
   wrap:profile([[-.6,1.22,.85],[-.22,1.17,.78],[.21,1.085,.67],[.47,1,.63]],16),
   sash:profile([[-.16,1.09,.70],[.14,1.035,.68]],16),
   // The separate panels overlap the continuous wrap as the legs move.
@@ -58,10 +60,6 @@ function joint(parent,x=0,y=0,z=0){
 const down=v(0,-1,0),aim=v(),waist=v(0,.37,0),tint=new T.Color(),flash=new T.Color(0xffebc3)
 const shadowShape=new T.CircleGeometry(1,20)
 export const LANDING=.84
-function smooth(x){
-  x=clamp(x)
-  return x*x*(3-2*x)
-}
 
 // Look for room down the street, leaving space for the legs behind the
 // hips. Favor falling forward, then pivot away from nearby facades.
@@ -94,6 +92,7 @@ const bounds=new T.Sphere(),triangle=new T.Triangle(),closest=v()
 export class TitanBody {
   root=new T.Group()
   limbs=[]
+  joints=[]
   panels=[]
   nape=v()
   back=v()
@@ -149,8 +148,19 @@ export class TitanBody {
       for(let i=0;i<3;i++)ball(spine,skin,s*.331*width,2.013-.421*i,(.486-.033*i)*width,.393*width,.298,.169*width)
     }
     ball(spine,shade,0,.938,.566*width,.055,.077,.033)
-    // A close crop and beard, windswept curls or a tied mane.
-    if(kind==='Slate'){
+    // Bastion's silver crest leaves the back of the neck exposed.
+    if(kind==='Bastion'){
+      ball(head,hair,0,1.29,-.09,.67,.39,.61)
+      for(let i=-3;i<=3;i++){
+        const edge=Math.abs(i)/3
+        piece(head,'lock',i%2?hair:locks,i*.165,1.53-edge*.2,-.11,
+          .23,.34,.84-edge*.22,-.23*i,.43)
+      }
+      for(const s of [-1,1]){
+        ball(head,hair,s*.547,1.08,-.13,.136,.298,.342)
+        ball(head,hem,s*.622,.547,.025,.091,.12,.091)
+      }
+    }else if(kind==='Slate'){
       ball(head,hair,0,1.321,-.108,.614,.3,.569)
       for(const s of [-1,1]){
         ball(head,hair,s*.501,.485,.164,.072,.295,.202,s*-.36)
@@ -213,7 +223,19 @@ export class TitanBody {
       ball(palm,skin,-s*.277,-.267,.104,.121,.258,.132,-s*.413)
       const fingers=joint(palm,0,-.372,.041)
       for(let i=0;i<4;i++)ball(fingers,skin,(i-1.5)*.135,-.162,0,.081,.252-.034*Math.abs(1-i),.096,(i-1.5)*.072)
-      this.limbs.push({s,thigh,knee,ankle,arm,elbow,fingers})
+      const limb={s,thigh,knee,ankle,arm,elbow,palm,fingers}
+      this.limbs.push(limb)
+      if(kind==='Bastion'){
+        // Each band is attached to the same hinge as its strike point.
+        for(const [part,node,r] of [['knee',knee,.39],['elbow',elbow,.34]]){
+          const size=r*width
+          piece(node,'band',fold,0,0,0,size,.28,size)
+          piece(node,'band',hem,0,0,0,size*1.03,.15,size*1.03)
+          const mark={part,s,node,point:v(),radius:size*1.03,cut:false,trim:parts.band.at(-1).color}
+          this.joints.push(mark)
+          if(part==='elbow')limb.elbowMark=mark
+        }
+      }
     }
     this.capsule(head,0,.53,1.17,.62)
     this.capsule(spine,0,0,3.52,.62*width)
@@ -350,18 +372,19 @@ export class TitanBody {
 
   pose(t,pilot,time){
     const h=t.height,p=t.pos,a=t.attack
+    if(t.boss)time*=.35
     const root=this.root
     root.scale.setScalar(h*.1)
     root.position.copy(p)
     root.rotation.y=t.yaw
-    const run=clamp(t.speed/t.run),walk=clamp(run*6.9)
-    const bob=Math.sin(t.stride),stagger=Math.sin(t.flash/.24*Math.PI)
+    const run=clamp(t.speed/t.run)*(t.boss?.27:1),walk=clamp(run*6.9)
+    const bob=Math.sin(t.stride),stagger=Math.sin(t.flash/.24*Math.PI)*(t.boss?.22:1)
     const grab=a?.type==='grab',bite=a?.type==='bite'
     const wind=a?clamp(a.age/a.windup):0
-    const reach=a?clamp((wind-.35)/.65)*clamp(1-(a.age-a.windup)/.21):0
+    const reach=a?clamp((wind-.35)/.65)*clamp(1-(a.age-a.windup)/a.recovery):0
     const drawBack=Math.sin(wind*Math.PI)
     const low=grab?clamp(1.23-a.aim.y/(h*.58))*reach:0
-    const crouch=low*1.19
+    const crouch=Math.max(low*1.19,t.bend||0)
     const strideAngle=.39+.23*run
     const extension=4.55*Math.cos(strideAngle*bob*walk)
     this.hips.position.y=.35+extension*Math.cos(crouch)+.09*run+.035*Math.sin(time*2.8)
@@ -380,7 +403,7 @@ export class TitanBody {
       panel.rotation.x=-.04-.19*walk-.36*Math.abs(bob)*walk-(s>0?crouch*.98:0)
       panel.rotation.z=s*.132*bob*walk+.04*Math.sin(3*time)
     }
-    for(const {s,thigh,knee,ankle,arm,elbow,fingers} of this.limbs){
+    for(const {s,thigh,knee,ankle,arm,elbow,fingers,elbowMark} of this.limbs){
       const stride=bob*s*walk
       const lift=(walk*(.53+.78*run)+.52*t.pivot)*Math.max(0,Math.cos(t.stride)*s)
       thigh.rotation.set(-stride*strideAngle-crouch-.37*lift,0,s*(.106+low*.19))
@@ -389,7 +412,12 @@ export class TitanBody {
       arm.rotation.set(stride*(.46+.37*run)-.12,0,s*(.18+run*.17+drawBack*.8+stagger*.32))
       elbow.rotation.x=-.16-1.17*run-.88*drawBack
       fingers.rotation.x=-.34-.57*run
-      if(grab&&s===t.hand){
+      if(elbowMark?.cut){
+        arm.rotation.set(.07+.05*bob,0,s*.15)
+        arm.scale.y=1
+        elbow.rotation.x=-.06
+        fingers.rotation.x=-.12
+      }else if(grab&&s===t.hand){
         // Aim the reaching arm in shoulder space, including the forward crouch.
         const target=this.spine.worldToLocal(aim.copy(a.aim)).sub(arm.position)
         const length=target.length()
@@ -400,6 +428,10 @@ export class TitanBody {
       }else arm.scale.y=1
     }
     this.updateNeck()
+    if(this.joints.length){
+      this.updateColliders()
+      for(const mark of this.joints)mark.point.setFromMatrixPosition(mark.node.matrixWorld)
+    }
   }
 
   updateNeck(){
@@ -416,20 +448,22 @@ export class TitanBody {
 export class TitanView {
   batches=[]
   constructor(scene,t){
+    this.group=new T.Group()
+    scene.add(this.group)
     const material=this.material=new T.MeshLambertMaterial({flatShading:true})
     for(const [shape,list] of Object.entries(t.body.parts)){
       const mesh=new T.InstancedMesh(shapes[shape],material,list.length)
       mesh.frustumCulled=false
       mesh.receiveShadow=true
-      scene.add(mesh)
+      this.group.add(mesh)
       this.batches.push({mesh,shape})
     }
     this.shadow=new T.Mesh(shadowShape,new T.MeshBasicMaterial({color:0x201a2e,transparent:true,depthWrite:false}))
     this.shadow.rotation.x=-Math.PI/2
-    scene.add(this.shadow)
+    this.group.add(this.shadow)
   }
 
-  update(t,cam,pilot,enabled){
+  update(t,cam,pilot,enabled,capturing=false){
     const h=t.height,p=t.pos,d=t.fall
     const visible=enabled&&p.distanceToSquared(cam.position)<260**2
     this.shadow.visible=visible
@@ -446,7 +480,7 @@ export class TitanView {
     const u=clamp(((base.x-pilot.x)*view.x+(base.z-pilot.z)*view.z)/Math.max(.001,view.x**2+view.z**2))
     // A Titan directly ahead of the pilot can be within the fade radius
     // at blade contact. Fade only when it lies toward the camera.
-    const occluded=u>0&&pilot.y+view.y*u<h*(1-.79*spread)&&Math.hypot(base.x-pilot.x-u*view.x,base.z-pilot.z-u*view.z)<h*.14
+    const occluded=!capturing&&u>0&&pilot.y+view.y*u<h*(1-.79*spread)&&Math.hypot(base.x-pilot.x-u*view.x,base.z-pilot.z-u*view.z)<h*.14
     this.material.transparent=occluded
     this.material.opacity=occluded?.19:1
     this.material.depthWrite=!occluded

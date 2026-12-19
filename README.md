@@ -10,19 +10,29 @@ Open **index.html** directly in a desktop browser with WebGL 2. Click **Start fl
 
 Six human giants in loincloths patrol each district. Cinder wears red, the broad, bearded Slate wears blue, and Ivory, the fastest, wears green. They sprint to intercept you when they have a clear view within **80 meters**. Duck behind a building or bridge and change direction. They pursue your last visible position for another 2.6 seconds.
 
+**Bastion guards the main square in Kestrel Heights.** Press **2** and follow the East Viaduct past both bridges to find this seventh, silver-haired Titan. At 75 meters, Bastion stands about three times as tall as the surrounding houses. It pursues you at 3 m/s and takes three times as long to turn as the street patrols.
+
+Cut the four gold bands in any order using **F**. The first knee cut halves Bastion’s walking and turning speed. The second stops both. Each elbow cut disables that arm’s grab. The upper-right display tracks your cuts. When all four are checked, get behind Bastion for the killing blow.
+
 Fly behind a Titan and aim the center ring near the gold mark just below its hairline. The strike targeting area is twice the visible ring's diameter. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. The pilot automatically slashes on contact and peels away. You can let go of F immediately.
 
-The ring works with Aim assist on or off, in both Flow and Classic. You need a visible neck mark and a clear path from the pilot. Gravity, incoming momentum and held movement keys have no effect during the rush. A wall or low bridge can interrupt it.
+The ring works with Aim assist on or off, in both Flow and Classic. You need a visible gold mark and a clear path from the pilot. Gravity, incoming momentum and held movement keys have no effect during the rush. A wall or low bridge can interrupt it.
 
-**One clean slash to the nape kills a Titan.** Blood erupts from the cut as the Titan buckles and falls to the street. The body stays there until you restart the route or reset the Titans. Fallen Titans cannot attack or take new hooks.
+**Bullet time** slows the world during a locked strike, reaching 22% speed at contact and easing back to full speed through the follow-through. It works on both napes and Bastion’s joint bands. Free swings stay at normal speed. You can turn off **Bullet time on locked strikes** in Flight tuning.
+
+**One clean slash to an exposed nape kills a Titan.** Blood erupts from the cut as the Titan buckles and falls to the street. The body stays there until you restart the route or reset the Titans. Fallen Titans cannot attack or take new hooks.
 
 Off target, F still swings once without changing your flight path. Watch for **F SLASH** during a close pass. Your blade can reach the nape from about 2.6 meters away during the first 0.2 seconds of the swing. This cue anticipates your path, so a sharp turn can still lead to a miss. Both attacks cycle through three cuts. Allow 0.44 seconds between swings.
 
 Watch for **BITE** near the face or **GRAB** down low and just above the head. The yellow line shows how long you have to get clear. Titans track you at first, then commit to the attack. Boost clear before the line fills.
 
-**A single grab or bite ends the run.** A brush against a Titan is safe. You slide along the body on contact, even when reeling toward an anchor behind it. Hold Space to kick off a hooked Titan.
+**A single grab or bite ends the run.** Grabs rotate through a crush, a throw and a bite across retries. A direct bite goes straight to the jaws. Press **R** at any point to skip the animation and restart. A brush against a Titan is safe. You slide along the body on contact, even when reeling toward an anchor behind it. Hold Space to kick off a hooked Titan.
 
-Press **R** to restart the route and respawn all six Titans. Use the **Titans** button on the start or pause menu for free flight. Turning Titans back on starts a fresh set of patrols.
+Use the **Titans** button on the start or pause menu for free flight. Turning Titans back on starts a fresh set of patrols.
+
+### Sound
+
+Wind picks up above the rooftops, with occasional birds and a distant bell. Listen for Titan footsteps to gauge their direction and distance. The background fades during bullet time and captures. **M** mutes or restores all sound.
 
 ### Gas
 
@@ -73,7 +83,7 @@ By default, the sights aim 10° outward on each side and each grapple reaches 10
 
 ## Try the new movement
 
-1. **Grand Avenue (1)** — Hold both buttons and look straight ahead. Opposing hooks balance their pull. At speed, Flow starts transferring a hook up to 450 ms early, depending on range and grapple speed. The other line carries you while the first retracts and fires again. Aim both at one wall to pull in and brace.
+1. **Grand Avenue (1)** — Hold both buttons and look straight ahead. Opposing hooks balance their pull. With Auto-chain hooks enabled, Flow can transfer a hook up to 450 ms early at speed, depending on range and grapple speed. The other line carries you while the first retracts and fires again. Aim both at one wall to pull in and brace.
 2. **East Viaduct (2)** — Stay low under the two bridges, then swing across the open square. Release the left hook to curve right. Tap C to drop under an arch. You can also land on the decks.
 3. **West Ridge (3)** — Dive from the high roof, catch a tower and compare releasing near the bottom of the swing with holding into the climb. Tap Shift within 180 ms of release for a stronger burst at the same 60° angle in Flow.
 
@@ -97,12 +107,13 @@ For a fast catch, try **Flow**, **High → low**, and **1.00× Hook pull** on We
 
 Each hook starts its own curve when it connects, including after an automatic transfer. Curves scale reel speed and motor force. Actual acceleration also depends on cable angle, tension, speed and gravity. Flow and Classic remember their curves separately and share the Hook pull slider.
 
-- **Aim assist** prioritizes a visible, reachable neck mark in the middle 20% of the screen's width and height. With anchor markers enabled, two short bars appear above and below the selected mark. Both hooks can converge on it. If several qualify, the mark closest to screen center wins. Otherwise each hook uses its own sight and searches nearby on the same side if it misses. Turn assist off to use only the exact point under each sight.
-- **Auto-chain hooks** releases anchors you fly past and catches the next one while you hold. A single wrapped hook stays attached as you pass the bend. With both reels active, auto-chain can transfer a powered hook as you pass its bend. Swinging after a boost keeps the same anchor even with auto-chain on. A cable can still disconnect if it needs a second bend or exceeds its range. A wall hold stays attached until release.
+- **Aim assist** prioritizes a visible, reachable gold mark in the middle 20% of the screen's width and height. With anchor markers enabled, two short bars appear above and below the selected mark. Both hooks can converge on it. If several qualify, the mark closest to screen center wins. Otherwise each hook uses its own sight and searches nearby on the same side if it misses. Turn assist off to use only the exact point under each sight.
+- **Auto-chain hooks** fires the next hook while you hold the button after an automatic release. With it off, let go and press again. Both settings use the same release angle. With auto-chain on, Flow can also transfer one of two powered hooks early. Cables still release when they need a second bend or exceed their range.
 - **Hook pull** ranges from 0× to 4× in 0.01× steps. At 0×, jump or boost to get moving. A side hook will still turn your momentum without pulling you in. High values can pull you into a wall quickly, so try small increases first.
 - **Grapple speed** controls both launch and return, from 80 to 1,000 m/s in 10 m/s steps. At the default 350 m/s, a 70 m shot takes 0.20 s each way if you stand still. Try 150 m/s for a more visible delay. The hook pulls only after contact. Release at any time to stop pulling and bring the hook back from its current position. Press and hold again during return to fire as soon as it reaches the rig. The two hooks operate independently.
 - **Max grapple range** sets how far either hook can reach, from 20 to 300 m in 5 m steps. It applies to direct shots, aim assist and automatic transfers. Attached cables can stretch another 6 m before releasing.
 - **Grapple V angle** sets the total angle between the two sights from 4° to 80° in 1° steps. The default is 20° (10° per side). Aim assist searches around each sight and can catch nearby surfaces. Turn it off to compare exact aim angles. Changing the angle leaves existing anchors in place.
+- **Grapple release angle** ranges from 0° to 180° in 1° steps. Each hook lets go when the line from your rig to its anchor turns more than **90°** from its launch direction by default. Camera turns and rope bends leave that reference unchanged. Try 75° to coast sooner or 120° for a longer swing. At 180° angle release is off. A wall brace or the last few meters of a landing on a hooked roof or street still hold for a jump.
 - **Boost thrust** ranges from 0.40× to 9.00× in 0.05× steps. It affects both boost and downward jets. The speed limit stays the same. Restore defaults sets grapple range to 100 m, hook pull to 1.65×, boost to 1.85×, gravity to 1.60× and sensitivity to 1.80×. Aim assist is on and auto-chain is off by default.
 - **Jump bias** sets the ratio of horizontal push to upward lift when you hold WASD. The default is 70% direction and 30% up. Move left for height or right for a flatter, faster launch, from 0% to 90% direction. Try 50% to cross a wide gap between level roofs. The new push adds to your existing motion, so jumping against your travel slows you down. Wall kicks always push clear of the wall.
 - **Wall rebound** controls how much of your speed into the wall comes back outward. At the default 15%, a head-on approach at 40 m/s gives you 6 m/s outward and about 41 m/s upward with Space alone. At 0% you get just enough push to clear the wall. At 100% you get the original full bounce. Flow and Classic share this setting.
@@ -115,7 +126,7 @@ Run `npm ci` with Node.js 20 or newer. Use `npm run build` to regenerate the off
 Run `node --test` for the combat, movement, camera and collision suite. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive contains the current working files and `Updraft-history.bundle` for earlier commits. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the committed history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
 
 - `src/flight.js` handles cable selection, reeling, steering, gravity, ground movement and wall contact. The main loop steps physics at 120 Hz.
-- `src/combat.js` handles patrols, sight, timed attacks, sword contact and defeat. `src/titans.js` animates the three Titan designs. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
+- `src/combat.js` handles patrols, sight, timed attacks, sword contact and defeat. `src/stage.js` advances the world and capture clocks. `src/capture.js` directs the two character rigs and camera after a fatal hit. `src/titans.js` animates the four Titan designs. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
 - `src/rope.js` finds a sliding bend on the collision geometry and verifies both segments have a clear path.
 - `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.

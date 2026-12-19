@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { v, clamp, damp, turn, random } from './math.js'
+import { v, clamp, damp, turn, random, smooth } from './math.js'
 import {CUT_TIME,cutAcross} from './combat.js'
+import {RELEASE} from './capture.js'
 
 const navy=0x182b41, ink=0x111b2d, blue=0x2c4c63, leather=0x663822, seam=0xba7442,
       gold=0xffb31b, yellow=0xffd63c, linen=0xe3d6b7, iron=0x435563, steel=0xa9bdc2,
@@ -258,6 +259,40 @@ export class Pilot {
     this.ribbons=[streamer(chest,true),streamer(chest,false)]
     this.shadow=new T.Mesh(new T.CircleGeometry(.42,20),new T.MeshBasicMaterial({color:0x191533,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide}))
     scene.add(this.shadow)
+  }
+
+  captured({t,age,impact,point,kind,time,world}){
+    const bite=kind==='bite',toss=kind==='throw',side=t.hand
+    const limp=smooth((age-impact)/.21)
+    const flail=(1-limp)*Math.sin(age*19)
+    const tumble=toss?clamp((age-RELEASE)/(impact-RELEASE)):0
+    this.root.visible=!bite||age<impact
+    const floor=world.floor(point),gap=point.y-floor
+    this.shadow.visible=gap<5&&gap>=0
+    if(this.shadow.visible){
+      this.shadow.position.set(point.x,floor+.032,point.z)
+      this.shadow.rotation.set(-Math.PI/2,t.yaw,0,'YXZ')
+      this.shadow.scale.set(1.25+1.1*tumble,1,1)
+      this.shadow.material.opacity=.42/(1+gap)
+    }
+    this.sword(false)
+    this.root.position.copy(point).y-=.94
+    this.root.rotation.y=t.yaw+Math.PI
+    this.pivot.position.y=.94
+    this.pivot.rotation.set(-tumble*Math.PI*2,0,side*(bite?1.52*smooth(age/impact*1.48):
+      toss?-.46*Math.sin(age*4)*(1-tumble)+1.57*tumble:.14*flail+.32*limp))
+    this.hips.rotation.set(.14*flail,0,0)
+    this.chest.rotation.set(-.12-.49*limp,.19*flail,0)
+    this.head.rotation.set(.4-.98*limp,side*.38,0)
+    for(const {shoulder,elbow,s} of this.arms){
+      shoulder.rotation.set(.36+s*.48*flail,0,s*(1.98+.39*s*flail-1.67*limp))
+      elbow.rotation.x=.18+.65*(1-limp)
+    }
+    for(const {hip,knee,s} of this.legs){
+      hip.rotation.set(.27*(1-limp)+s*.66*flail,0,s*(.38-.22*limp))
+      knee.rotation.x=-.16-(1-limp)*(.65+s*.47*flail)
+    }
+    for(const ribbon of this.ribbons)ribbon(time+age,1-limp,25*tumble)
   }
 
   update(f,t,dt,intro,combat){

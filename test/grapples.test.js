@@ -266,8 +266,119 @@ test('a fresh side hook stays attached while the pilot moves slightly away',()=>
 })
 
 const dt=1/120
+
+function wallShot(f,i,wall,x,y,z,swing=false){
+  const h=f.hooks[i]
+  f.keys.add(i?'KeyE':'KeyQ')
+  h.target=wall
+  h.preview.set(x,y,z)
+  f.fire(h,swing)
+  return h
+}
+
+test('each hook uses its own launch angle in 3D, independent of camera and sight changes',()=>{
+  const f=rig()
+  f.settings.chain=false
+  f.grounded=false
+  const wall=f.world.add(0,-11,50,2,70)
+  const low=wallShot(f,0,wall,-5,f.origin.y+5,-10)
+  const high=wallShot(f,1,wall,5,f.origin.y+30,-10)
+  low.age=low.travel
+  high.age=high.travel
+  // Move during projectile travel. The lower line is exactly perpendicular
+  // to its original direction at 30 m of rise, the higher one is still acute.
+  f.pos.y+=30
+  f.yaw=Math.PI
+  f.pitch=1.2
+  f.settings.grappleAngle=80
+  f.basis()
+  assert.equal(f.cables(dt,false),2)
+  f.pos.y+=.01
+  f.basis()
+  assert.equal(f.cables(dt,false),1)
+  assert.ok(low.returning&&low.blocked&&!low.caught)
+  assert.ok(high.caught&&high.active)
+})
+
+test('a wrapped hook measures the angle to the anchor even when the bend turns farther',()=>{
+  const f=rig()
+  f.settings.releaseAngle=60
+  f.pos.set(8,20,9)
+  f.basis()
+  const wall=f.world.add(0,0,10,10,40)
+  const h=wallShot(f,0,wall,0,f.origin.y,5)
+  h.age=h.travel
+  f.cables(dt,false)
+  f.pos.z=1
+  f.basis()
+  f.cables(dt,false)
+  // The anchor has turned 53°, while the first rope segment has turned 80°.
+  assert.ok(h.caught&&h.rope.edge)
+  f.settings.releaseAngle=50
+  f.cables(dt,false)
+  assert.ok(!h.active&&h.returning)
+})
+
+test('auto-chain ignores a camera turn and measures the next shot from its own launch',()=>{
+  const f=rig()
+  f.grounded=false
+  f.sight=f.origin
+  const side=f.world.add(9,-10,2,60,60)
+  const behind=f.world.add(0,11,40,2,50)
+  const h=wallShot(f,1,side,8,f.origin.y,-16)
+  h.age=1
+  f.yaw=Math.PI
+  f.velocity.z=30
+  f.basis()
+  f.cables(dt,false)
+  assert.ok(h.caught&&h.object===side)
+  f.pos.z=-21
+  f.basis()
+  f.cables(dt,false)
+  assert.ok(h.returning&&!h.blocked)
+  for(let i=0;i<30&&!h.caught;i++)f.cables(dt,false)
+  assert.ok(h.caught&&h.object===behind)
+})
+
+test('angle release happens before a newly taut swing can brake the pilot',()=>{
+  const f=rig()
+  f.grounded=false
+  const wall=f.world.add(0,-11,10,2,50)
+  const h=wallShot(f,1,wall,0,f.origin.y,-10,true)
+  h.age=h.travel
+  f.cables(dt,false)
+  f.pos.set(10,20,-10.2)
+  f.velocity.set(5,0,-40)
+  f.constrainSwing()
+  assert.ok(h.returning&&!h.active)
+  assert.deepEqual(f.velocity,v(5,0,-40))
+  assert.deepEqual(f.pos,v(10,20,-10.2))
+})
+
 for(const flow of [false,true]){
   const model=flow?'Flow':'Classic'
+  test(model+' coasts past a wall at 90° and can hold the same shot at 180°',()=>{
+    for(const releaseAngle of [undefined,180]){
+      const f=rig()
+      Object.assign(f.settings,{flow,releaseAngle,chain:false,gravity:1.6,boost:1.85,pull:1.65})
+      f.grounded=false
+      f.velocity.z=-58
+      const wall=f.world.add(15,-35,10,110,65)
+      const h=wallShot(f,1,wall,10,f.origin.y,-18)
+      for(let i=0;i<120&&h.active&&!h.pinned;i++)f.step(dt)
+      if(releaseAngle===180){
+        assert.ok(h.pinned&&f.wallHook===h)
+        assert.equal(f.velocity.length(),0)
+      }else{
+        assert.ok(h.returning&&h.blocked&&!f.wallHook)
+        assert.ok(f.pos.z<h.point.z&&f.velocity.z< -25)
+        assert.equal(f.pull.length(),0)
+        for(let i=0;i<30;i++)f.step(dt)
+        assert.ok(!h.returning&&!h.active&&h.blocked)
+      }
+    }
+  })
+
   test(model+' uses the selected speed in both directions, independent of pull and distance',()=>{
     for(const [distance,grappleSpeed] of [[10,100],[120,80],[70,350],[250,1000]]){
       for(const pull of [0,4]){

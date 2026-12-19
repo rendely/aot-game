@@ -2,6 +2,7 @@ import {clamp} from './math.js'
 
 // All sound is generated locally. Only initialize after the launch gesture.
 export class AudioEngine {
+  steps=new WeakMap()
   constructor(settings){this.settings=settings}
   wake(){
     const Context=window.AudioContext||window.webkitAudioContext
@@ -11,7 +12,7 @@ export class AudioEngine {
       this.out=c.createGain()
       this.out.gain.value=0
       this.out.connect(c.destination)
-      this.buffer=c.createBuffer(1,c.sampleRate*2,c.sampleRate)
+      this.buffer=c.createBuffer(1,c.sampleRate*6,c.sampleRate)
       const data=this.buffer.getChannelData(0)
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
       this.wind=c.createBiquadFilter()
@@ -31,6 +32,27 @@ export class AudioEngine {
       this.reelGain=c.createGain()
       this.reelGain.gain.value=0
       drone.connect(this.reel).connect(this.reelGain).connect(this.out)
+      this.ambient=c.createGain()
+      this.ambient.connect(this.out)
+      this.birdsAt=c.currentTime+1.35
+      this.bellAt=c.currentTime+4.8
+      // Offset the two sides of the breeze so it has width even at rest.
+      this.gusts=[-1,1].map(side=>{
+        const src=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain()
+        src.buffer=this.buffer
+        src.loop=true
+        filter.type='bandpass'
+        filter.Q.value=1.6
+        gain.gain.value=0
+        src.connect(filter).connect(gain)
+        if(c.createStereoPanner){
+          const pan=c.createStereoPanner()
+          pan.pan.value=side*.74
+          gain.connect(pan).connect(this.ambient)
+        }else gain.connect(this.ambient)
+        src.start(0,side<0?1.2:3.8)
+        return {filter,gain,side}
+      })
     }
     this.ctx.resume().catch(()=>{})
   }
@@ -43,10 +65,42 @@ export class AudioEngine {
     this.reel.frequency.setTargetAtTime(320+load*1070+x*320,c.currentTime,.055)
     this.reelGain.gain.setTargetAtTime(load*.22,c.currentTime,.04)
     this.out.gain.setTargetAtTime(playing&&this.settings.sound?.48:0,c.currentTime,.035)
-    this.wind.frequency.setTargetAtTime(320+1030*x+(f.boosting?690:0),c.currentTime,.09)
-    this.windGain.gain.setTargetAtTime(.042+.45*x*x+(f.boosting?.135:0),c.currentTime,.12)
+    const rate=f.combat?.timeScale??1
+    this.wind.frequency.setTargetAtTime((320+1030*x+(f.boosting?690:0))*rate,c.currentTime,.065)
+    this.windGain.gain.setTargetAtTime(.075+.45*x*x+(f.boosting?.135:0),c.currentTime,.12)
+    this.ambient.gain.setTargetAtTime(f.combat?.defeated?.08:rate*(1-.36*x),c.currentTime,.09)
+    if(playing&&this.settings.sound&&!f.combat?.defeated)this.district(f,rate)
   }
-  event(key,side=0,power=1){
+  district(f,rate){
+    const now=this.ctx.currentTime,high=clamp(f.pos.y/34)
+    for(const {filter,gain,side} of this.gusts){
+      const gust=.5+.32*Math.sin(.61*now+side)+.18*Math.sin(1.32*now-.7*side)
+      filter.frequency.setTargetAtTime(330+430*gust+290*high,now,.34)
+      gain.gain.setTargetAtTime(.058+.068*gust+.04*high,now,.28)
+    }
+    // Schedule from the current audio clock, never queue a backlog on pause.
+    if(rate===1&&now>=this.birdsAt){
+      this.event('birds',Math.random()*2-1,.91+.18*Math.random(),this.ambient)
+      this.birdsAt=now+6+9*Math.random()
+    }
+    if(rate===1&&now>=this.bellAt){
+      this.event('bell',-.65,.82+.18*Math.random(),this.ambient)
+      this.bellAt=now+21+15*Math.random()
+    }
+    if(!f.settings.titans)return
+    for(const t of f.combat.titans){
+      const phase=Math.floor(t.stride/Math.PI+.5)
+      const last=this.steps.get(t)
+      this.steps.set(t,phase)
+      if(last===undefined||phase===last||!t.hp||t.speed<.4)continue
+      const distance=f.pos.distanceTo(t.pos)
+      const volume=clamp(1-distance/(t.boss?145:82))**1.4*(t.boss?1.3:.45+.55*clamp(t.speed/t.run))
+      if(volume<.04)continue
+      const pan=((t.pos.x-f.pos.x)*f.right.x+(t.pos.z-f.pos.z)*f.right.z)/Math.max(distance,1)
+      this.event('step',pan,volume,this.ambient)
+    }
+  }
+  event(key,side=0,power=1,bus=this.out){
     const c=this.ctx
     if(!c||!this.settings.sound)return
     const play=(kind,a,b,duration,vol,delay=0,{attack=.009,body=0,pan=side*.55,endPan=pan}={})=>{
@@ -66,8 +120,8 @@ export class AudioEngine {
         const stereo=c.createStereoPanner()
         stereo.pan.setValueAtTime(pan,start)
         stereo.pan.linearRampToValueAtTime(endPan,end)
-        amp.connect(stereo).connect(this.out)
-      }else amp.connect(this.out)
+        amp.connect(stereo).connect(bus)
+      }else amp.connect(bus)
       amp.gain.setValueAtTime(.0001,start)
       amp.gain.exponentialRampToValueAtTime(vol,start+attack)
       if(body)amp.gain.exponentialRampToValueAtTime(vol*.35,start+body*duration)
@@ -78,7 +132,22 @@ export class AudioEngine {
       else src.start(start)
       src.stop(end+.02)
     }
-    if(key==='dash'){
+    if(key==='birds'){
+      const call={attack:.026,body:.61,pan:side*.83}
+      play('sine',1770*power,2560*power,.14,.027,0,call)
+      play('sine',2450*power,1840*power,.105,.022,.12,call)
+      play('sine',1860*power,2260*power,.13,.018,.34,call)
+    }else if(key==='bell'){
+      // Uneven partials and a softer reflection from across the street.
+      for(const [pitch,level,decay] of [[196,.053,4.9],[392,.044,4],[468,.016,2.9],[798,.012,1.9],[1081,.009,1.2]]){
+        play('sine',pitch*1.002,pitch,decay,level*power,0,{attack:.033,body:.34})
+        play('sine',pitch*.998,pitch,decay*.82,level*.31*power,.26,{pan:-side*.7,attack:.1,body:.42})
+      }
+    }else if(key==='step'){
+      play('sine',91,37,.46,.32*power,0,{body:.29})
+      play('noise',330,97,.56,.49*power,0,{body:.36})
+      play('noise',750,145,.25,.25*power,.06)
+    }else if(key==='dash'){
       const span=Math.max(.1,power)
       play('sine',160,52,.18,.36,0,{attack:.003,body:.28})
       for(const s of [-1,1]){
@@ -115,6 +184,17 @@ export class AudioEngine {
     }else if(key==='grab'||key==='bite'){
       play('noise',1120,143,.44,.69)
       play('triangle',key==='grab'?90:190,48,.36,.51)
+    }else if(key==='fling'){
+      play('noise',490,3050,.46,.66,0,{pan:side*.5,endPan:-side*.75,body:.68})
+    }else if(key==='throw'){
+      play('sine',155,35,.55,.69,0,{attack:.003,body:.38})
+      play('noise',1550,110,.51,.87,0,{body:.41})
+      play('noise',4100,600,.32,.3,.08)
+    }else if(key==='crush'||key==='snap'){
+      play('noise',key==='snap'?5200:2100,270,.18,.83,0,{attack:.002,body:.39})
+      play('triangle',key==='snap'?242:122,46,.31,.38,.015)
+      play('sine',99,34,.52,.61,0,{body:.32})
+      if(key==='crush')play('noise',1680,155,.26,.56,.076)
     }else if(key==='fall'){
       play('sine',88,32,1.14,.63,.13)
       play('noise',620,110,1.32,.89,.29)

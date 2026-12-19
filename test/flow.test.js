@@ -82,10 +82,12 @@ test('Flow keeps direct sight hits exact and holds a shared wall until both hook
 
 test('release phase trades exit speed for height and awards a stronger upward burst',()=>{
   function swing(steps){
-    const f=rig()
+    // The late manual release is just over 100° into the arc.
+    const f=rig(new World(),{releaseAngle:120})
     f.velocity.set(0,-22,-38)
-    line(f,1,v(18,10,-20))
+    const h=line(f,1,v(18,10,-20))
     run(f,steps)
+    assert.ok(h.caught)
     f.keys.clear()
     f.step(dt)
     return f

@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {clamp,damp,lerp,v,random} from './math.js'
-import {ATTACK_RADIUS,clearPath,cutAcross,HEALTH,projectNape} from './combat.js'
+import {clamp,damp,lerp,v,random,smooth} from './math.js'
+import {ATTACK_RADIUS,clearPath,cutAcross,projectMark} from './combat.js'
 
 export class ChaseCamera {
   camera=new T.PerspectiveCamera(48,1,.06,900)
@@ -65,7 +65,7 @@ export class ChaseCamera {
     }
     cam.rotation.set(lerp(-.128,f.pitch,k),lerp(.049,f.yaw,k),(this.bank+.036*punch)*k,'YXZ')
     if(Math.abs(this.shoulder)>.001){
-      const mark=dash?dash.t.body.nape:cut?.point
+      const mark=dash?dash.mark.point:cut?.point
       const range=mark?Math.max(5,cam.position.distanceTo(mark)):8
       const parallax=this.shoulder*this.distance/full/range
       cam.rotateY(parallax)
@@ -103,13 +103,36 @@ export class Instruments {
     this.projected.applyMatrix4(cam.projectionMatrix)
     return out.set((this.projected.x+1)*.5*this.w,(1-this.projected.y)*.5*this.h,depth)
   }
+  vignette(color,strength){
+    const p=this.ctx,x=this.w/2,y=this.h/2
+    p.save()
+    p.translate(x,y)
+    p.scale(x,y)
+    const veil=p.createRadialGradient(0,0,.34,0,0,1.35)
+    veil.addColorStop(0,'transparent')
+    veil.addColorStop(1,color)
+    p.globalAlpha=strength
+    p.fillStyle=veil
+    p.fillRect(-1,-1,2,2)
+    p.restore()
+  }
+  capture(shot,motion){
+    const p=this.ctx
+    p.clearRect(0,0,this.w,this.h)
+    const since=shot.age-shot.impact
+    const pulse=motion&&since>=0?clamp(1-since/.27):0
+    this.vignette('#580d21',.34+.24*smooth(shot.age/shot.impact)+.41*pulse)
+    if(pulse){
+      p.fillStyle='rgba(154,26,24,'+pulse*.28+')'
+      p.fillRect(0,0,this.w,this.h)
+    }
+  }
   attackSight(combat,locked){
     const p=this.ctx,r=this.h*ATTACK_RADIUS
     const dash=combat.dash
     p.save()
     p.translate(this.w/2,this.h/2)
-    // Leave a clean window for the neck mark. Its center crossing the
-    // segmented circle is exactly the condition used by the F key.
+    // Leave a clean window for the selected mark.
     p.scale(r/18,r/18)
     if(dash)p.rotate(dash.age*7)
     p.globalAlpha=locked||dash ? 1 : combat.delay ? .42 : .82
@@ -200,13 +223,15 @@ export class Instruments {
     const plate=(t,x,y,focus)=>{
       const attack=t.attack
       const warning=attack&&!attack.resolved
-      const message=!t.hp?'DOWN':warning?attack.type.toUpperCase():''
-      const size=focus?168:90
+      const boss=focus&&t.boss
+      const message=!t.hp?'DOWN':warning?attack.type.toUpperCase():
+        boss?(t.hp===1?'STRIKE THE NAPE':(t.marks.length-t.hp)+' / 4 CUTS'):''
+      const size=boss?228:focus?168:90
       p.save()
       p.translate(Math.round(x),Math.round(y))
       p.scale(scale,scale)
       p.fillStyle='#0b1b2dec'
-      p.fillRect(-size/2-5,-23,size+10,34)
+      p.fillRect(-size/2-5,-23,size+10,boss?44:34)
       p.font='bold '+(focus?13:11)+'px "Helvetica Neue", Arial, sans-serif'
       p.textAlign=message?'left':'center'
       p.fillStyle='#fff'
@@ -216,10 +241,28 @@ export class Instruments {
         p.fillStyle=t.hp?'#ffbf59':'#ffde76'
         p.fillText(message,size/2,-7)
       }
-      const unit=(size+3)/HEALTH
-      for(let i=0;i<HEALTH;i++){
-        p.fillStyle=i<t.hp?(t.flash>.15?'#fff3d4':'#ff6651'):i===t.hp&&t.flash>.06?'#ffb743':'#415161'
-        p.fillRect(-size/2+i*unit,0,unit-3,6)
+      if(boss){
+        p.textAlign='left'
+        p.font='bold 11px "Helvetica Neue", Arial, sans-serif'
+        for(const [part,start] of [['knee',-114],['elbow',3]]){
+          p.fillStyle='#cedce7'
+          p.fillText(part.toUpperCase()+'S',start,12)
+          for(const mark of t.body.joints)if(mark.part===part){
+            const x=start+54+(mark.s>0?26:0)
+            p.fillStyle=mark.cut?'#445264':mark===locked?'#fff':'#ffca32'
+            p.fillRect(x,4,23,7)
+            if(mark.cut){
+              p.fillStyle='#86f5da'
+              p.fillText('✓',x+7,12)
+            }
+          }
+        }
+      }else{
+        const unit=(size+3)/t.marks.length
+        for(let i=0;i<t.marks.length;i++){
+          p.fillStyle=i<t.hp?(t.flash>.15?'#fff3d4':'#ff6651'):i===t.hp&&t.flash>.06?'#ffb743':'#415161'
+          p.fillRect(-size/2+i*unit,0,unit-3,6)
+        }
       }
       if(warning){
         p.fillStyle='#ffc442'
@@ -227,19 +270,22 @@ export class Instruments {
       }
       if(focus&&t===prompt&&!locked){
         p.fillStyle='#ffca32'
-        p.fillRect(-41,12,82,22)
+        p.fillRect(-41,boss?22:12,82,22)
         p.fillStyle='#142331'
         p.textAlign='center'
-        p.fillText('F   SLASH',0,28)
+        p.fillText('F   SLASH',0,boss?38:28)
       }
       p.restore()
     }
     // Hold the relevant bar on screen through a fast pass, even after its
     // owner's head goes above the camera or behind the pilot.
-    const focus=combat.dash?.t||locked||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
+    const focus=combat.dash?.t||locked?.t||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
       titans.find(t=>t.hp&&t.chasing&&t.pos.distanceToSquared(f.pos)<(t.height+5)**2)
     for(const t of titans){
-      if(projectNape(f.world,cam,t,this.to)){
+      let marked=false
+      for(const mark of t.marks){
+        if(!projectMark(f.world,cam,mark,this.to))continue
+        marked=true
         p.save()
         p.translate((this.to.x+1)*w/2,(1-this.to.y)*h/2)
         p.scale(scale,scale)
@@ -251,7 +297,7 @@ export class Instruments {
         }
         // Show one shared lock on the moving mark instead of covering
         // it with a pair of overlapping anchor diamonds.
-        if(!locked&&f.settings.markers&&f.hooks.some(h=>h.napeAim&&h.target===t&&!h.active&&!h.returning&&!h.blocked)){
+        if(!locked&&f.settings.markers&&f.hooks.some(h=>h.napeAim&&h.targetNode===mark.node&&!h.active&&!h.returning&&!h.blocked)){
           for(const y of [-9,9]){
             p.moveTo(-4,y)
             p.lineTo(4,y)
@@ -262,10 +308,16 @@ export class Instruments {
         p.strokeStyle='#101c32cf'
         p.lineWidth=5
         p.stroke()
-        p.strokeStyle=t===prompt||t===locked||t===combat.dash?.t?'#fff':'#ffca32'
+        p.strokeStyle=mark===combat.promptMark||mark===locked||mark===combat.dash?.mark?'#fff':'#ffca32'
         p.lineWidth=2.5
         p.stroke()
         p.restore()
+      }
+      // Keep the center clear for the face and finishing mark, even when
+      // another Titan is close enough to trigger its own warning.
+      if(t.boss&&(marked||t===focus||t.chasing)){
+        plate(t,w*.97-119*scale,h*.04+23*scale,true)
+        continue
       }
       if(t===focus||!t.hp||cam.position.distanceToSquared(t.pos)>115**2)continue
       const above=this.temp.copy(t.pos).setY(t.height*1.1+.6)
@@ -274,14 +326,15 @@ export class Instruments {
       if(!clearPath(f.world,cam.position,above.setY(.92*t.height)))continue
       plate(t,x,y,false)
     }
-    if(focus)plate(focus,w/2,h*.13+13*scale,true)
+    if(focus&&!focus.boss)plate(focus,w/2,h*.13+13*scale,true)
     p.restore()
   }
   draw(f,cam,pilot,t,dt,combat){
     const p=this.ctx,w=this.w,h=this.h,x=w/2,y=h/2
     p.clearRect(0,0,w,h)
     const fighting=f.settings.titans&&combat
-    const locked=fighting&&combat.attackTarget(f)
+    const locked=fighting&&combat.attackMark(f)
+    if(fighting&&f.settings.motion&&combat.timeScale<1)this.vignette('#0b2352',.8*(1-combat.timeScale))
     if(fighting)this.combatHud(f,cam,combat,locked)
     const speed=f.velocity.length()
     if(f.settings.motion){

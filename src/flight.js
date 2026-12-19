@@ -7,6 +7,7 @@ import { Rope } from './rope.js'
 
 export const DEFAULT_GRAPPLE_RANGE=100
 export const DEFAULT_GRAPPLE_ANGLE=20
+export const DEFAULT_RELEASE_ANGLE=90
 export const DEFAULT_GRAPPLE_SPEED=350
 const RADIUS=.42
 const RIG_HEIGHT=1.05, REACH=2.45, SLIDE_SPEED=13
@@ -36,7 +37,7 @@ export function pullScale(curve,seconds){
 const makeHook = side => ({
   side, active:false, held:false, blocked:false, age:0, cooldown:0,
   target:null, aim:v(), point:v(), preview:v(), dir:v(), length:0, hit:{}, last:null,
-  launch:v(),tip:v(),returning:false,caught:false,
+  launch:v(),launchDir:v(),tip:v(),returning:false,caught:false,
   targetNode:null,node:null,local:v(),napeAim:false,
   follow(){
     this.node.localToWorld(this.point.copy(this.local))
@@ -183,17 +184,18 @@ export class Flight {
     return distance
   }
 
-  preferNape(h,replace=false){
+  preferMark(h,replace=false){
     if(!this.settings.assist||!this.settings.titans||!this.camera||!this.combat)return false
-    const titan=this.combat.aimNape(this)
-    if(!titan)return false
+    const mark=this.combat.aimMark(this)
+    if(!mark)return false
     // Both hooks can converge on the mark, regardless of the V angle.
     // Don't auto-chain a line to the Titan it's already pulling toward.
-    if(replace&&h.object===titan)return true
-    h.target=titan
+    if(replace&&h.object===mark.t)return true
+    h.target=mark.t
     h.napeAim=true
-    h.targetNode=titan.body.neck
-    h.preview.copy(titan.body.nape)
+    h.targetNode=mark.node
+    h.preview.copy(mark.point)
+    if(mark.radius)h.preview.addScaledVector(this.ray.subVectors(this.origin,mark.point).normalize(),mark.radius)
     return true
   }
 
@@ -203,7 +205,7 @@ export class Flight {
     h.target=null
     h.targetNode=null
     h.napeAim=false
-    if(this.preferNape(h,replace))return
+    if(this.preferMark(h,replace))return
     // Aim from the camera through this reel's sight. Check actual reach
     // and visibility from the rig so a nearby roof can still block a shot.
     const t=this.sightHit(sight,h.aim,range+sight.distanceTo(origin),h.hit)
@@ -301,6 +303,7 @@ export class Flight {
     if(h.node)h.node.worldToLocal(h.local.copy(h.point))
     classifyAnchor(h,this.origin)
     h.launch.copy(this.origin)
+    h.launchDir.subVectors(h.point,h.launch).normalize()
     h.tip.copy(this.origin)
     h.length=this.origin.distanceTo(h.point)
     h.travel=h.length/this.grappleSpeed
@@ -351,12 +354,12 @@ export class Flight {
     return true
   }
 
-  approachingRoof(h){
+  approachingRoof(h,maxGap=this.velocity.y<0?Infinity:REACH){
     if(!h.roof)return false
     const b=h.object,p=this.pos
     if(p.x<b.x0-RADIUS||p.x>b.x1+RADIUS||p.z<b.z0-RADIUS||p.z>b.z1+RADIUS)return false
     const gap=p.y-roofAt(b,clamp(p.x,b.x0,b.x1),clamp(p.z,b.z0,b.z1))
-    return gap>=-.001&&(gap<=REACH||this.velocity.y<0)
+    return gap>=-.001&&gap<=maxGap
   }
 
   holdRoof(dt){
@@ -408,6 +411,19 @@ export class Flight {
     this.bank=damp(this.bank,0,14,dt)
   }
 
+  pastReleaseAngle(h,origin){
+    // Compare the two rig-to-anchor directions in world space. A sliding
+    // bend can change the pull direction without passing the actual hook.
+    const limit=this.settings.releaseAngle??DEFAULT_RELEASE_ANGLE
+    if(limit>=180)return false
+    const line=this.ray.subVectors(h.point,origin)
+    const cosine=Math.cos(limit*Math.PI/180)
+    // Keep equality attached despite rounding. Finish a roof landing or
+    // buffered jump when the pilot is already within reach of that surface.
+    return h.launchDir.dot(line)<(cosine-1e-10)*line.length()&&
+      !(this.velocity.y<=0&&this.approachingRoof(h,REACH))
+  }
+
   // Turn existing momentum around the anchor separately from the powered
   // winch. A perpendicular catch can bend a fast pass without adding speed.
   cables(dt,diving,boost=false){
@@ -436,7 +452,7 @@ export class Flight {
         const ready=down&&!h.blocked&&h.cooldown<=0
         if(scan||pressed||(h.targetNode&&down&&!h.blocked))this.acquire(h)
         // A queued transfer may have picked a wall before the mark entered view.
-        else if(ready)this.preferNape(h)
+        else if(ready)this.preferMark(h)
         if(ready&&h.target){
           this.fire(h,boost)
           cost+=1.5
@@ -475,12 +491,6 @@ export class Flight {
         h.swing=true
         h.length=distance
       }
-      const radial=vel.dot(dir)
-      // A sideways catch needs time to turn us before auto-chain takes over.
-      const passed=!h.swing&&h.age>h.travel+.32&&dir.dot(forward)<-.15&&radial< -Math.max(4,speed*.25)
-      // Keep a solo wrap until release. In a chain the other reel can
-      // carry the pilot onward after flying past the bend.
-      const transfer=settings.chain&&passed&&(!h.rope.edge||hooks.every(line=>line.active))
       const close=distance<=REACH
       const occluded=!routed&&!(landing&&h.rope.hit.object===h.object)
       // A moving anchor releases at arm's length. Space turns that contact
@@ -499,7 +509,7 @@ export class Flight {
         if(distance<.8){this.detach(h,true);continue}
       }
       const finished=close&&!h.node&&!h.roof&&!h.normal.lengthSq()&&!this.keys.has('Space')
-      if(finished||distance>range+6||occluded||(transfer&&!close&&!landing)){
+      if(finished||distance>range+6||occluded||(arrived&&this.pastReleaseAngle(h,origin))){
         this.detach(h,true)
         continue
       }
@@ -595,6 +605,12 @@ export class Flight {
         const distance=offset.length()
         const radius=Math.max(0,h.length-h.rope.tail)
         if(distance<=radius)continue
+        // Movement since cables() can cross the limit just as a swing goes taut.
+        if(this.pastReleaseAngle(h,this.rigPosition(this.origin))){
+          this.detach(h,true)
+          this.swingCount--
+          continue
+        }
         offset.multiplyScalar(1/distance)
         pos.addScaledVector(offset,radius-distance)
         velocity.addScaledVector(offset,-Math.max(0,velocity.dot(offset)))
@@ -672,10 +688,10 @@ export class Flight {
     this.runCycle+=Math.min(10,Math.hypot(vel.x,vel.z))*1.25*dt
   }
 
-  dashClear(origin,nape){
+  dashClear(origin,point){
     // Sweep the shoulders and head as well as the center ray. Feet can skim
     // a roof, but a low bridge must prevent the sight from turning gold.
-    const dir=this.ray.subVectors(nape,origin),distance=dir.length()
+    const dir=this.ray.subVectors(point,origin),distance=dir.length()
     this.offset.copy(origin).y+=1.8-RIG_HEIGHT-RADIUS
     return this.world.cast(this.offset,dir.normalize(),distance,null,RADIUS-.001)>=distance
   }
@@ -726,7 +742,7 @@ export class Flight {
   step(dt){
     const {velocity:vel,pos,right,keys,settings}=this
     this.basis()
-    // Combat moves the pilot once the Titan's neck has been posed this tick.
+    // Combat moves the pilot once the strike target has been posed this tick.
     if(this.combat?.dash)return
     if(this.trick){
       this.trick.age+=dt

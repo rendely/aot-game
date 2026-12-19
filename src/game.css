@@ -86,7 +86,7 @@ output{font-variant-numeric:tabular-nums;color:var(--gold)}
 #down div{padding:.9em 1.45em;font-weight:600;background:#0b1b2ded;border-top:.2em solid var(--gold)}
 #down kbd{margin-right:.4em;color:var(--gold)}
 #down kbd+kbd{margin-left:1.6em}
-#down:not([hidden])~:is(#fuel,#speed,#notice,#hints){display:none}
+#inflight.captured :is(#fuel,#speed,#notice,#hints){display:none}
 #hints,#notice{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:1.35em;align-items:center;border-radius:.3em;white-space:nowrap;background:#071826ba;transition:opacity .6s;padding:.74em 1.15em;font-size:.83em}
 #hints{bottom:4vh}
 #hints kbd{margin-right:.43em}

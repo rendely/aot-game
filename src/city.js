@@ -1,14 +1,23 @@
 import * as T from 'three'
 import {random,v} from './math.js'
-import {LIMIT,spawn} from './world.js'
+import {LIMIT,spawn,gate} from './world.js'
 import {surfaces} from './surfaces.js'
+import {streetOcclusion} from './relief.js'
+import {bloom,lit} from './lighting.js'
 
 // Batch the static skyline by surface. Vertices are only shared within a
 // polygon, so even the untextured pieces keep their faceted, hard edges.
 class CityMesh {
   batches={}
   face(points,tint,mat='plain',u=1,w=1,shade=1) {
-    const batch=this.batches[mat]??={pos:[],color:[],uv:[],index:[]}
+    // Split only the dense trim and foliage batches. Their distant or
+    // off-camera sections can then be rejected by the view frustum.
+    let bucket=mat
+    if(mat==='plain'||mat==='leaf'){
+      const [x,,z]=points[0]
+      bucket+=Math.max(Math.abs(x),Math.abs(z))>256?'/wall':'/'+Math.floor(x/128)+'/'+Math.floor(z/128)
+    }
+    const batch=this.batches[bucket]??={key:mat,pos:[],color:[],uv:[],index:[]}
     const {pos,color,uv,index}=batch, n=pos.length/3
     const c=new T.Color(tint)
     for(let i=0;i<points.length;i++) {
@@ -42,19 +51,37 @@ class CityMesh {
       const verts=[point(i,r,0),point(i+1,r,0)]
       if(top)verts.push(point(i+1,top,h))
       verts.push(point(i,top,h))
-      this.face(verts,tint,'plain',1,1,.65)
+      this.face(verts,tint,num===4&&r>2?'cupola':'plain',1,1,.65)
     }
   }
-  finish(scene) {
-    const materials=surfaces()
-    for(const [key,attrs] of Object.entries(this.batches)){
+  finish(scene,world) {
+    const materials=surfaces(),fallback=new Map()
+    for(const attrs of Object.values(this.batches)){
+      const {key}=attrs
       const geometry=new T.BufferGeometry()
       for(const [id,name,size] of [['pos','position',3],['uv','uv',2],['color','color',3]])
         geometry.setAttribute(name,new T.Float32BufferAttribute(attrs[id],size))
       geometry.setIndex(attrs.index)
       geometry.computeVertexNormals()
-      const mesh=new T.Mesh(geometry,materials[key])
-      mesh.castShadow=key!=='road'
+      let material=materials[key]
+      if(key==='road'){
+        const uv=[]
+        for(let j=0;j<attrs.pos.length;j+=3)uv.push(.5+attrs.pos[j]/568,.5+attrs.pos[j+2]/568)
+        geometry.setAttribute('uv1',new T.Float32BufferAttribute(uv,2))
+        material=lit(material.clone(),'masonry')
+        material.aoMap=streetOcclusion(world)
+      }
+      const mesh=new T.Mesh(geometry,material)
+      if(key!=='lamp'){
+        if(!fallback.has(key)){
+          const {map,aoMap}=material
+          const fast=new T.MeshLambertMaterial({map,aoMap,vertexColors:true})
+          fallback.set(key,lit(fast,key.startsWith('bay')?'windows':'plain',true))
+        }
+        mesh.userData.materials={fast:fallback.get(key),full:material}
+      }
+      mesh.userData.reflect=key.startsWith('bay')||key==='tiles'||key==='dial'||key==='cupola'
+      mesh.castShadow=key!=='road'&&key!=='lamp'
       mesh.receiveShadow=true
       scene.add(mesh)
     }
@@ -73,7 +100,7 @@ export function buildCity(scene,world,heights=false) {
   const roofs=[0xd9613b,0xec824a,0xba4731,0xc45538,0xdb623e,0xbe523c,0xed7941,0xa44937,0x637785]
   const stucco=[0xffeac5,0xfff4dc,0xffcc99,0xe4deb9,0xe9c19a,0xffecd1,0xffe3b8,0xffe7cb,0xe3ebde]
   const wood=0x754938, cream=0xffdfad, copper=0x387e84, dark=0x364b58
-  const flags=[]
+  const flags=[],lanterns=[],leaves=random(487)
 
   function house(x,z,width,depth,h,rise,axis,featured=false){
     const walls=featured?cream:pick(stucco), roof=featured?0xdb6038:pick(roofs)
@@ -106,12 +133,19 @@ export function buildCity(scene,world,heights=false) {
         const q=e*s
         m.face([P(q>0?0:edge,q>0?peak-.29:edgeY-.29,e*Math.abs(far)),P(q>0?edge:0,q>0?edgeY-.29:peak-.29,e*Math.abs(far)),P(q>0?edge:0,q>0?edgeY:peak,e*Math.abs(far)),P(q>0?0:edge,q>0?peak:edgeY,e*Math.abs(far))],wood)
       }
+      if(scene&&Math.abs(x)<40&&Math.abs(z)<150){
+        const [lx,ly,lz]=P(s*w*.38,2.71,end+s*.29)
+        m.box(lx,ly,lz,.32,.54,.32,0xffd88e,'lamp')
+        m.box(lx,ly-.3,lz,.4,.09,.4,dark)
+        m.cone(lx,ly+.27,lz,.34,.29,dark,4,0,1,Math.PI/4)
+        lanterns.push([lx,ly,lz])
+      }
       if(rnd()<.8){
         const a=(rnd()-.5)*w*.45
         m.face([P(a-s*1.22,0,end+.04*s),P(a+s*1.22,0,end+.04*s),P(a+s*1.22,3.5,end+.04*s),P(a-s*1.22,3.5,end+.04*s)],0xffffff,'door')
       }
     }
-    box(0,peak,0,.39,.23,d+.94,roof)
+    m.box(x,peak,z,axis?d+.94:.39,.23,axis?.39:d+.94,roof,'ridge',1)
     if(featured)return
     if(rnd()<.8){
       const a=(rnd()-.5)*w*.54,c=(rnd()-.5)*d*.68
@@ -126,9 +160,29 @@ export function buildCity(scene,world,heights=false) {
     const r=h*(cypress?.131:.32)
     m.box(x,h*.21,z,.46,h*.42,.46,0x6e533b)
     const green=pick([0x638c4a,0x477b58,0x83a140,0x507752,0x97a744,0x548050])
-    m.cone(x,h*.2,z,r*.5,h*.27,green,7,r)
-    m.cone(x,h*.47,z,r,h*.26,green,7,cypress?r*.72:r*.84)
-    m.cone(x,h*.73,z,cypress?r*.72:r*.84,h*.27,green,7)
+    if(!scene)return
+    // Overlapping sprays along an irregular silhouette. Keep leaf detail in
+    // the texture so the entire canopy stays in one static batch.
+    const rings=cypress?[[.21,.32],[.3,.92],[.46,1],[.68,.84],[.85,.51],[1,.03]]:
+      [[.22,.32],[.33,.86],[.55,1],[.78,.84],[.94,.49],[1,.08]]
+    let prev
+    for(const [y,width] of rings){
+      const row=[]
+      for(let i=0;i<8;i++){
+        const a=Math.PI*i/4+y*.49,rad=width*r*(.8+.37*leaves())
+        row.push([x+Math.cos(a)*rad,h*(y+.074*leaves()),z-Math.sin(a)*rad])
+      }
+      if(prev)for(let i=0;i<8;i++){
+        const j=(i+1)%8
+        const color=new T.Color(green).multiplyScalar(.42+.78*y+.28*leaves())
+        m.face([prev[i],prev[j],row[j],row[i]],color,'leaf',1,1,.82)
+        if(cypress&&y<.95){
+          const tip=row[i]
+          m.face([prev[i],prev[j],[tip[0]+(tip[0]-x)*.42,tip[1]-.04*h,tip[2]+(tip[2]-z)*.42]],color,'leaf',1,1,.61)
+        }
+      }
+      prev=row
+    }
   }
 
   function pole(x,y,z,size=1){
@@ -146,9 +200,14 @@ export function buildCity(scene,world,heights=false) {
       m.box(x+s*(w/2-.36),h*.5,z+e*(w/2-.36),1,h,1,0xe8c9a2)
     for(let y=5;y<h-9;y+=7.5){
       m.sides(x,z,w+.27,w+.27,y,y+.28,0xbe9a79)
-      m.sides(x,z,w+.07,w+.07,y+1.25,y+5.45,base,'bay3',3.6)
+      if(!clock||y+5.45<h-w+.62)m.sides(x,z,w+.07,w+.07,y+1.25,y+5.45,base,'bay3',3.6)
     }
-    if(clock) m.sides(x,z,w+.08,w+.08,h-w+.62,h-.85,0xffffff,'dial')
+    if(clock){
+      m.sides(x,z,w+.08,w+.08,h-w+.62,h-.85,0xffffff,'dial')
+      m.box(x,h-w+.48,z,w+.78,.28,w+.78,wood)
+      m.box(x,h-w+.69,z,w+.66,.16,w+.66,0xecac54)
+      m.box(x,h-.82,z,w+.67,.19,w+.67,0xecac54)
+    }
     else m.sides(x,z,w+.21,w+.21,h-7,h-.43,base,'bay3',2.48)
     m.box(x,h-.35,z,w+1,.56,w+1,0x8c6651)
     m.box(x,h+.26,z,w+1.32,.7,w+1.32,cream)
@@ -253,7 +312,7 @@ export function buildCity(scene,world,heights=false) {
       }
     }
     for(let n=-5;n<=5;n++)for(const s of [-1,1]){
-      m.plane(90+s*5.5,.12,7+n*28,.3,26,0xf4bd39)
+      if(n!==-1&&n!==0)m.plane(90+s*5.5,.12,7+n*28,.3,26,0xf4bd39)
       m.plane(-90+s*3.2,.12,7+n*28,.3,26,0xf4bd39)
     }
   }
@@ -264,20 +323,89 @@ export function buildCity(scene,world,heights=false) {
     m.box(s*7,.04,0,.49,.05,540,0xf1d49a)
     for(let i=-5;i<=5;i++){
       if(i===2)continue
+      if(scene){
+        const x=s*6.86,z=i*44+12
+        m.box(x,1.59,z,.113,3.18,.113,dark)
+        m.box(x,.38,z,.35,.76,.35,dark)
+        m.box(x,3.12,z,.55,.17,.55,dark)
+        m.box(x,3.52,z,.41,.65,.41,0xffd187,'lamp')
+        m.cone(x,3.86,z,.52,.48,dark,4,.14,1,Math.PI/4)
+        m.cone(x,4.29,z,.12,.27,0xffbf53)
+        lanterns.push([x,3.52,z])
+      }
       tree(s*7.7,i*44-12,9.5,true)
       tree(s*7.7,i*44+1,8.4,true)
     }
+  }
+  function northGate(){
+    const {halfWidth:r,spring,depth,exit}=gate
+    const z=-LIMIT,mid=z-depth/2,crown=spring+r
+    // Split the curtain wall all the way through. Narrow colliders follow
+    // the curved soffit so hooks can also catch the inside of the vault.
+    for(const s of [-1,1]){
+      const x=s*(LIMIT+depth+r)/2
+      world.add(x,mid,LIMIT+depth-r,depth,46)
+      m.box(x,23,mid,LIMIT+depth-r,46,depth,0xe2ccb2,'stone',10,.66)
+      m.box(x,8,mid+1,LIMIT+depth-r,1.1,12,0xbea486)
+    }
+    world.add(0,mid,2*r,depth,46,0,0,crown)
+    m.box(0,(46+crown)/2,mid,2*r,46-crown,depth,0xe2ccb2,'stone',8)
+    const arc=(angle,d=r)=>[Math.sin(angle)*d,spring+Math.cos(angle)*d]
+    for(let i=-12;i<12;i++){
+      const a=i*Math.PI/24,b=(i+1)*Math.PI/24
+      const [x,y]=arc(a),[u,h]=arc(b)
+      world.add((x+u)/2,mid,u-x,depth,crown,0,0,(y+h)/2)
+      m.face([[x,y,exit],[u,h,exit],[u,h,z],[x,y,z]],0x9c8775,'stone',1,3)
+      for(const front of [true,false]){
+        const plane=front?z:exit,lip=plane+(front?.4:-.4)
+        const face=(pts,color,mat='plain')=>m.face(front?pts:pts.reverse(),color,mat)
+        face([[x,y,plane],[u,h,plane],[u,crown,plane],[x,crown,plane]],0xe2ccb2,'stone')
+        const outer=Math.abs(i+.5)<1?2.4:1.4
+        face([arc(a),arc(b),arc(b,r+outer),arc(a,r+outer)].map(p=>[...p,lip]),
+          outer>2?0xf7b54b:i%2?0xffe3b5:0xd9b88d)
+      }
+    }
+    for(const s of [-1,1]){
+      const x=s*(r+5.8)
+      tower(x,z+1.8,55)
+      m.sides(x,z+1.8,8.27,8.27,12,36,0xffffff,'banner')
+      for(let j=0;j<8;j++)m.box(s*(r+.7),.625+j*1.25,z,1.4,1.21,1,j%2?0xffe3b5:0xd9b88d)
+      m.box(s*(r+1),spring,z,2,.65,1.7,wood)
+      m.box(s*9,6,z+1,1.1,1.9,1.1,0xffb444,'lamp')
+      lanterns.push([s*9,6,z+1.7])
+      pole(s*5.4,20,z+1,1.45)
+    }
+    // Raised iron grille, copper lintel and gold sunburst.
+    m.box(0,20,z+.42,20,.68,1.4,copper)
+    m.box(0,21,z+.54,19,.23,1.2,cream)
+    for(let i=-7;i<=7;i++){
+      m.box(i,16.8,z-.65,.22,5,.23,dark)
+      m.cone(i,13.5,z-.65,.02,.86,dark,4,.31)
+    }
+    world.add(0,z-.65,15,.31,crown,0,0,13.5)
+    m.box(0,15.4,z-.63,15,.26,.31,dark)
+    m.face([[-4,26,z+.2],[0,22,z+.2],[4,26,z+.2],[0,30,z+.2]],0xffffff,'dial')
+    // A road continues into the foothills, beyond the playable boundary.
+    m.plane(0,-.11,exit-102,620,204,0x92ac62)
+    m.plane(0,-.02,exit-76,14,154,0xe5ba83,'road',3,24)
+    for(let i=-5;i<=5;i++)m.cone(i*39,-1,exit-156-22*Math.cos(i),77,32+17*Math.sin(7*i),0x618f7e,10)
+    for(const s of [-1,1])for(let i=0;i<9;i++)tree(s*(10+i%3),exit-7-i*10,9+4*Math.sin(i*3),true)
   }
   for(let side=0;side<4;side++){
     const s=side<2?1:-1
     const block=(a,y,b,w,h,d,t,mat='plain',tile=0)=>side%2?
       m.box(s*b,y,a,d,h,w,t,mat,tile):m.box(a,y,s*b,w,h,d,t,mat,tile)
-    if(side%2)world.add(s*(LIMIT+5),0,10,560,46)
-    else world.add(0,s*(LIMIT+5),560,10,46)
-    block(0,23,LIMIT+5,558,46,10,0xe2ccb2,'stone',10)
-    for(const h of [8,35,44,46])block(0,h,LIMIT+4,558,1.1,12,0xbea486)
+    if(side===2)northGate()
+    else{
+      if(side%2)world.add(s*(LIMIT+5),0,10,560,46)
+      else world.add(0,s*(LIMIT+5),560,10,46)
+      block(0,23,LIMIT+5,558,46,10,0xe2ccb2,'stone',10)
+      block(0,8,LIMIT+4,558,1.1,12,0xbea486)
+    }
+    for(const h of [35,44,46])block(0,h,LIMIT+4,558,1.1,12,0xbea486)
     for(let i=-54;i<=54;i++) block(i*5,47.4,LIMIT+1,2.85,2.8,2.2,0xe4c7a3)
     for(let i=-8;i<=8;i++){
+      if(side===2&&i===0)continue
       const a=i*33
       if(side%2)world.add(s*LIMIT,a,8,5.7,47)
       else world.add(a,s*LIMIT,5.7,8,47)
@@ -292,22 +420,39 @@ export function buildCity(scene,world,heights=false) {
   }
   // Physics-only route replays use the same deterministic layout without a GPU.
   if(!scene)return
-  m.finish(scene)
+  m.finish(scene,world)
+  const lights=bloom(scene,lanterns.length,0xffb74e,3.6)
+  const matrix=new T.Matrix4()
+  lanterns.forEach(([x,y,z],i)=>lights.setMatrixAt(i,matrix.makeTranslation(x,y,z)))
 
-  const pennants=flags.map(([x,y,z,s],i)=>{
-    const g=new T.PlaneGeometry(3.1*s,1.23*s,7,1)
-    const mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:i%3===2?0x0b586a:0xffb528,side:T.DoubleSide}))
-    mesh.position.set(x,y,z)
-    scene.add(mesh)
-    return {mesh,s,attr:g.attributes.position}
-  })
-  return t=>{
-    for(const {mesh,s,attr} of pennants){
-      for(let i=0;i<16;i++){
-        const u=(i%8)/7, a=t*4-u*5+mesh.position.x
-        attr.setXYZ(i,u*s*3.1,s*(-(i>7?1.22:0)+u*(.24*Math.sin(a)-.23)),s*u*(.51*Math.cos(a)+.28))
-      }
-      attr.needsUpdate=true
+  // One streaming vertex buffer for all flags. Bake trim into the UV map.
+  const vertices=new T.BufferAttribute(new Float32Array(flags.length*48),3)
+  vertices.setUsage(T.DynamicDrawUsage)
+  const g=new T.BufferGeometry(),indices=[],colors=[],uv=[]
+  for(let j=0;j<flags.length;j++){
+    const c=new T.Color(j%3===2?0x127784:0xffb528)
+    for(let i=0;i<16;i++){
+      colors.push(c.r,c.g,c.b)
+      uv.push((i%8)/7,i>7?0:1)
+      const k=j*16+i
+      if(i<7)indices.push(k,k+8,k+1,k+1,k+8,k+9)
     }
+  }
+  g.setAttribute('position',vertices)
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices)
+  const pennants=new T.Mesh(g,new T.MeshBasicMaterial({map:surfaces().flag.map,vertexColors:true,side:T.DoubleSide}))
+  pennants.frustumCulled=false
+  scene.add(pennants)
+  return t=>{
+    for(let j=0;j<flags.length;j++){
+      const [x,y,z,s]=flags[j]
+      for(let i=0;i<16;i++){
+        const u=(i%8)/7,a=t*4-u*5+x
+        vertices.setXYZ(j*16+i,x+u*s*3.1,y+s*(-(i>7?1.22:0)+u*(.24*Math.sin(a)-.23)),z+s*u*(.51*Math.cos(a)+.28))
+      }
+    }
+    vertices.needsUpdate=true
   }
 }

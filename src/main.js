@@ -1,6 +1,7 @@
 import {DEFAULT_GAS} from './gas.js'
 import {routes} from './city.js'
 import {stage,tick} from './stage.js'
+import {quality} from './lighting.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED,DEFAULT_RELEASE_ANGLE} from './flight.js'
 import {JUMP_BUFFER,DEFAULT_JUMP_BIAS,DEFAULT_WALL_REBOUND} from './jump.js'
 import {Instruments} from './view.js'
@@ -9,10 +10,10 @@ import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
-const defaults={...curveDefaults,flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
+const defaults={...curveDefaults,graphics:'balanced',flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
   grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,releaseAngle:DEFAULT_RELEASE_ANGLE,
   boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,markers:true,motion:true,bulletTime:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
+  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,reticles:true,markers:true,motion:true,distortion:true,bulletTime:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -33,12 +34,15 @@ const fields=[
   ['boost','Boost thrust',.4,9],['jumpBias','Jump bias',0,90,1],['wallRebound','Wall rebound',0,100,1],
   ['gravity','Gravity',.4,1.6],['sensitivity','Mouse sensitivity',.25,2.5],
   ['turnTime','Titan 180° turn time',.5,8,.1],
-  ['assist','Aim assist'],['chain','Auto-chain hooks'],['markers','Show anchor markers'],['tricks','Aerial flips & spins'],
-  ['bulletTime','Bullet time on locked strikes'],['motion','Camera roll, speed zoom & trails']
+  ['assist','Aim assist'],['chain','Auto-chain hooks'],['reticles','Show reticles (H)'],
+  ['markers','Show anchor markers'],['tricks','Aerial flips & spins'],
+  ['bulletTime','Bullet time on locked strikes'],['motion','Camera roll, speed zoom & trails'],
+  ['distortion','Jet heat shimmer & strike distortion']
 ]
 const settings={...defaults}
 try{
   const saved=JSON.parse(localStorage.getItem('updraft.v1'))
+  if(typeof saved?.graphics==='string'&&Object.hasOwn(quality,saved.graphics))settings.graphics=saved.graphics
   for(const key of Object.keys(curveDefaults)){
     if(typeof saved?.[key]==='string'&&Object.hasOwn(curveHints,saved[key]))settings[key]=saved[key]
   }
@@ -60,6 +64,17 @@ function showCurve(){
   $('curveModel').textContent=settings.flow?'Flow':'Classic'
   for(const choice of document.getElementsByName('curve'))choice.checked=choice.value===curve
   $('curveHint').textContent=settings.pull===0?'At 0× the cable swings freely. Raise Hook pull to use a curve.':curveHints[curve]
+}
+function showDistortion(){
+  const control=$('distortion')
+  control.disabled=settings.graphics==='performance'||!settings.motion
+  control.checked=!control.disabled&&settings.distortion
+  control.parentElement.title=control.disabled?'Enable camera motion and choose Balanced or High graphics.':''
+}
+function showReticles(){
+  $('reticles').checked=settings.reticles
+  $('markers').disabled=!settings.reticles
+  $('markers').checked=settings.reticles&&settings.markers
 }
 function options(){
   $('options').replaceChildren()
@@ -102,6 +117,7 @@ function options(){
     }else{
       row.className='toggle'
       input.type='checkbox'
+      input.id=key
       input.checked=settings[key]
       input.onchange=()=>{settings[key]=input.checked;save()}
     }
@@ -114,13 +130,16 @@ function options(){
     }
     $('options').append(row)
   }
+  showDistortion()
+  showReticles()
 }
 function init(){
   const canvas=$('view')
-  const game=stage(canvas,settings.heights)
+  const game=stage(canvas,settings.heights,settings.graphics)
   const {combat}=game
   const sound=new AudioEngine(settings)
   const flight=new Flight(game.world,settings,sound,game.cam,combat)
+  flight.onHookContact=game.hookContact
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
   let route=0,dirty=true
@@ -134,6 +153,7 @@ function init(){
   window.addEventListener('resize',resize)
   resize()
   options()
+  $('options').onchange=()=>{showDistortion();showReticles();dirty=true}
   function notice(message){
     $('notice').textContent=message
     $('notice').style.opacity=1
@@ -166,6 +186,7 @@ function init(){
     showCurve()
     $('flow').setAttribute('aria-pressed',String(settings.flow))
     $('classic').setAttribute('aria-pressed',String(!settings.flow))
+    $('graphics').value=settings.graphics
     $('district').value=settings.heights?'heights':'original'
     $('districtName').textContent=settings.heights?'Kestrel Heights':'Kestrel District'
     $('mode').textContent=settings.flow?'Flow':'Classic'
@@ -189,7 +210,6 @@ function init(){
     flight.reset(routes[i].start)
     game.refills.reset()
     game.resetCamera(flight)
-    hud.jets.length=0
     accumulator=0
     dirty=true
     const hint=i===1&&settings.titans?'Bastion guards the square beyond the bridges.':routes[i].hint
@@ -221,6 +241,14 @@ function init(){
       save()
     }
   }
+  function graphics(name){
+    settings.graphics=name
+    showDistortion()
+    game.setQuality(name)
+    dirty=true
+    save()
+  }
+  $('graphics').onchange=()=>graphics($('graphics').value)
   $('district').onchange=()=>district($('district').value==='heights')
   labels()
   function toggleSound(){
@@ -250,6 +278,7 @@ function init(){
   }
   $('sound').onclick=toggleSound
   $('defaults').onclick=()=>{
+    graphics(defaults.graphics)
     district(defaults.heights)
     Object.assign(settings,defaults)
     dirty=true
@@ -271,7 +300,7 @@ function init(){
     $('inflight').hidden=false
     document.body.className='flying'
     if(fallback){
-      document.body.style.cursor='crosshair'
+      document.body.style.cursor=settings.reticles?'crosshair':'none'
       notice('Mouse capture unavailable. Move to the screen edges to turn. Esc pauses.')
     }
   }
@@ -352,6 +381,13 @@ function init(){
     if(e.code==='KeyR'){restart(route);return}
     if(settings.heights&&/^Digit[123]$/.test(e.code)){restart(Number(e.code[5])-1);return}
     if(combat.defeated)return
+    if(e.code==='KeyH'&&!e.ctrlKey){
+      settings.reticles=!settings.reticles
+      showReticles()
+      if(freeCursor)document.body.style.cursor=settings.reticles?'crosshair':'none'
+      save()
+      return
+    }
     if(e.code==='KeyF'){combat.pressSlash(flight);return}
     if(e.code==='KeyB'){setModel(!settings.flow);return}
     if(e.code==='Space')flight.jump=JUMP_BUFFER
@@ -366,6 +402,7 @@ function init(){
       return
     }
     dirty=false
+    if(playing&&!combat.defeated)game.sampleFrame(now-prev)
     let dt=Math.min(.066,Math.max(0,(now-prev)/1000))
     prev=now
     if(playing&&!combat.over){

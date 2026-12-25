@@ -71,6 +71,7 @@
     <div class="row">Boost 60° upward <kbd>Shift</kbd></div>
     <div class="row">Dive with jets <kbd>C</kbd></div>
     <div class="row">Boost strike / sword slash <kbd>F</kbd></div>
+    <div class="row">Show / hide reticles <kbd>H</kbd></div>
     <div class="row">Flow / Classic <kbd>B</kbd></div>
     <div id="routeKeys" class="row">Avenue / Viaduct / Ridge <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
     <div class="row">Restart route <kbd>R</kbd></div>
@@ -79,6 +80,8 @@
     <p>Center the ring on a gold mark. When it shows F STRIKE, tap F to boost straight in. Time slows as you close in and returns to normal after the slash. Off target, F swings at full speed. One cut to an exposed nape kills a Titan.</p>
     <p>In Kestrel Heights, press 2 and fly past both bridges to find Bastion in the square. Cut both knees and both elbows in any order, then strike the back of the neck. Cutting both knees stops Bastion in place. A cut arm can’t grab you.</p>
     <p>With Aim assist on, center a gold mark to target it with either hook. Boost strikes work with assist on or off.</p>
+    <p>Press H to hide the hook sights, anchor diamonds, strike ring and weak points. Aim assist and attacks still work.</p>
+    <p>Follow the fleeing townspeople down Grand Avenue to the north gate. Giants can sweep at passing runners. A GRAB or BITE warning means you’re the target.</p>
     <p>Most Titans take four seconds to turn around by default. Bastion takes twelve. Change the turn time in Flight tuning. Boost clear of a grab or bite before the yellow line fills.</p>
     <p>One grab or bite ends the run. Press R to retry, even during the capture. You can slide along Titans or hold Space to kick off a hooked Titan.</p>
     <p>Hooks, jets and boost strikes use gas. Fly or run through a teal canister for a full tank. At 25% gas, follow the arrow to a street refill. Running, jumping and close slashes always work.</p>
@@ -89,6 +92,14 @@
   </section>
   <section id="settings" hidden>
     <h2>Flight tuning</h2>
+    <label class="row" for="graphics">Graphics
+      <select id="graphics" aria-describedby="graphicsHint">
+        <option value="performance">Performance</option>
+        <option value="balanced">Balanced</option>
+        <option value="high">High</option>
+      </select>
+    </label>
+    <p id="graphicsHint">Balanced adjusts resolution as you fly. Performance simplifies lighting, reflects only the sky and turns off heat shimmer and strike distortion.</p>
     <fieldset id="curves" aria-describedby="curveHint">
       <legend>Grapple acceleration <span id="curveModel"></span></legend>
       <div>

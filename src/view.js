@@ -61,9 +61,9 @@ export class ChaseCamera {
     cam.position.y=Math.max(.26,cam.position.y)
     if(k<1){
       const shift=clamp((aspect-1.42)*.68,-.12,.5)
-      cam.position.lerp(v(-.76-shift,25.03,100.28),1-k)
+      cam.position.lerp(v(-.71-shift,25.1,100.52),1-k)
     }
-    cam.rotation.set(lerp(-.128,f.pitch,k),lerp(.049,f.yaw,k),(this.bank+.036*punch)*k,'YXZ')
+    cam.rotation.set(lerp(-.078,f.pitch,k),lerp(.049+clamp((aspect-1.53)*.36,0,.106),f.yaw,k),(this.bank+.036*punch)*k,'YXZ')
     if(Math.abs(this.shoulder)>.001){
       const mark=dash?dash.mark.point:cut?.point
       const range=mark?Math.max(5,cam.position.distanceTo(mark)):8
@@ -82,7 +82,6 @@ export class Instruments {
   from=v()
   to=v()
   temp=v()
-  jets=[]
   constructor(canvas){
     this.canvas=canvas
     this.ctx=canvas.getContext('2d')
@@ -175,41 +174,31 @@ export class Instruments {
 
   strikeBurst(cut,cam){
     const age=cut.hitAge
-    if(!(age<.28))return
+    if(!(age<.125))return
     const {x,y,z}=this.project(cut.point,cam,this.from)
     if(z<.3)return
     const across=cutAcross(cut.direction,cut.style,this.temp)
     this.project(across.add(cut.point),cam,this.to)
-    const p=this.ctx,u=age/.28,r=this.h*clamp(1.65/z,.07,.36)
+    const p=this.ctx,u=age/.125,r=this.h*clamp(1.65/z,.07,.36)
     p.save()
     p.translate(x,y)
     p.rotate(Math.atan2(this.to.y-y,this.to.x-x))
-    // A short white incision follows the projected edge. Longer shards
-    // peel away along the same arc while the center fades.
-    const flare=clamp(1-u*3)
-    if(flare){
-      const light=p.createRadialGradient(0,0,0,0,0,r*.59)
-      light.addColorStop(0,'#ffffff')
-      light.addColorStop(.22,'#ffedabb3')
-      light.addColorStop(1,'#ffb51a00')
-      p.globalAlpha=flare
-      p.fillStyle=light
-      p.fillRect(-r,-r,r*2,r*2)
-    }
-    for(let i=0;i<24;i++){
-      const [a,d,len,opacity]=this.streaks[i]
-      const beam=i<2,angle=beam?i*Math.PI:a
-      const length=beam?1.25:.11+.35*len
-      const start=beam?0:r*(.07+d*.18+(1-(1-u)**2)*(.3+len))
-      const end=start+r*length*(1-u)
-      const width=r*(beam ? .038 : .006+.023*d)*(1-u)
-      const dx=Math.cos(angle),dy=Math.sin(angle)
-      p.globalAlpha=beam?clamp(1-u*2.2):(1-u)*(.5+.5*opacity)
-      p.fillStyle=beam||i%3===0?'#fff':i%3===1?'#ffd54a':'#b4f5ff'
+    // Only the brief optical flare sits above the scene. The blade wake,
+    // hot sparks and spray are all depth-tested against the body.
+    p.globalAlpha=(1-u)**2
+    const light=p.createRadialGradient(0,0,0,0,0,r*.63)
+    light.addColorStop(0,'#ffffff')
+    light.addColorStop(.18,'#ffedabcc')
+    light.addColorStop(1,'#ffb51a00')
+    p.fillStyle=light
+    p.fillRect(-r,-r,r*2,r*2)
+    p.globalAlpha=1-u
+    for(const side of [-1,1]){
+      p.fillStyle='#ffffff'
       p.beginPath()
-      p.moveTo(start*dx-width*dy,start*dy+width*dx)
-      p.lineTo(end*dx,end*dy)
-      p.lineTo(start*dx+width*dy,start*dy-width*dx)
+      p.moveTo(0,-r*.025)
+      p.lineTo(side*r*(1.34-u*.66),0)
+      p.lineTo(0,r*.025)
       p.fill()
     }
     p.restore()
@@ -217,75 +206,42 @@ export class Instruments {
 
   combatHud(f,cam,combat,locked){
     const p=this.ctx,w=this.w,h=this.h
-    const {slash,titans,prompt}=combat
+    const {titans,prompt}=combat
     const scale=clamp(h/810,.88,1.48)
-    p.save()
-    const plate=(t,x,y,focus)=>{
-      const attack=t.attack
-      const warning=attack&&!attack.resolved
-      const boss=focus&&t.boss
-      const message=!t.hp?'DOWN':warning?attack.type.toUpperCase():
-        boss?(t.hp===1?'STRIKE THE NAPE':(t.marks.length-t.hp)+' / 4 CUTS'):''
-      const size=boss?228:focus?168:90
+    // Only a threat to the pilot warrants a warning. Keep it away from
+    // the target so the wind-up is visible at street level and in flight.
+    const threat=titans.find(t=>t.attack&&!t.attack.resolved&&!t.attack.victim)?.attack
+    if(threat){
       p.save()
-      p.translate(Math.round(x),Math.round(y))
+      p.translate(w/2,h*.19)
       p.scale(scale,scale)
-      p.fillStyle='#0b1b2dec'
-      p.fillRect(-size/2-5,-23,size+10,boss?44:34)
-      p.font='bold '+(focus?13:11)+'px "Helvetica Neue", Arial, sans-serif'
-      p.textAlign=message?'left':'center'
-      p.fillStyle='#fff'
-      p.fillText(t.kind.toUpperCase(),message?-size/2:0,-7)
-      if(message){
-        p.textAlign='right'
-        p.fillStyle=t.hp?'#ffbf59':'#ffde76'
-        p.fillText(message,size/2,-7)
-      }
-      if(boss){
-        p.textAlign='left'
-        p.font='bold 11px "Helvetica Neue", Arial, sans-serif'
-        for(const [part,start] of [['knee',-114],['elbow',3]]){
-          p.fillStyle='#cedce7'
-          p.fillText(part.toUpperCase()+'S',start,12)
-          for(const mark of t.body.joints)if(mark.part===part){
-            const x=start+54+(mark.s>0?26:0)
-            p.fillStyle=mark.cut?'#445264':mark===locked?'#fff':'#ffca32'
-            p.fillRect(x,4,23,7)
-            if(mark.cut){
-              p.fillStyle='#86f5da'
-              p.fillText('✓',x+7,12)
-            }
-          }
-        }
-      }else{
-        const unit=(size+3)/t.marks.length
-        for(let i=0;i<t.marks.length;i++){
-          p.fillStyle=i<t.hp?(t.flash>.15?'#fff3d4':'#ff6651'):i===t.hp&&t.flash>.06?'#ffb743':'#415161'
-          p.fillRect(-size/2+i*unit,0,unit-3,6)
-        }
-      }
-      if(warning){
-        p.fillStyle='#ffc442'
-        p.fillRect(-size/2-5,-26,(size+10)*attack.age/attack.windup,3)
-      }
-      if(focus&&t===prompt&&!locked){
-        p.fillStyle='#ffca32'
-        p.fillRect(-41,boss?22:12,82,22)
-        p.fillStyle='#142331'
-        p.textAlign='center'
-        p.fillText('F   SLASH',0,boss?38:28)
-      }
+      p.font='bold 16px "Helvetica Neue", Arial, sans-serif'
+      p.textAlign='center'
+      p.lineWidth=4
+      p.strokeStyle='#271417'
+      p.fillStyle='#ffdb80'
+      const text=threat.type.toUpperCase()
+      p.strokeText(text,0,0)
+      p.fillText(text,0,0)
+      p.fillRect(-38,6,76*clamp(threat.age/threat.windup),3)
       p.restore()
     }
-    // Hold the relevant bar on screen through a fast pass, even after its
-    // owner's head goes above the camera or behind the pilot.
-    const focus=combat.dash?.t||locked?.t||prompt||titans.find(t=>t.attack&&!t.attack.resolved)||slash?.t||
-      titans.find(t=>t.hp&&t.chasing&&t.pos.distanceToSquared(f.pos)<(t.height+5)**2)
+    if(f.settings.reticles===false)return
+    if(prompt&&!locked){
+      p.save()
+      p.translate(w/2,h/2)
+      p.scale(scale,scale)
+      p.fillStyle='#ffca32'
+      p.fillRect(-41,32,82,22)
+      p.fillStyle='#142331'
+      p.font='bold 13px "Helvetica Neue", Arial, sans-serif'
+      p.textAlign='center'
+      p.fillText('F   SLASH',0,48)
+      p.restore()
+    }
     for(const t of titans){
-      let marked=false
       for(const mark of t.marks){
         if(!projectMark(f.world,cam,mark,this.to))continue
-        marked=true
         p.save()
         p.translate((this.to.x+1)*w/2,(1-this.to.y)*h/2)
         p.scale(scale,scale)
@@ -313,21 +269,7 @@ export class Instruments {
         p.stroke()
         p.restore()
       }
-      // Keep the center clear for the face and finishing mark, even when
-      // another Titan is close enough to trigger its own warning.
-      if(t.boss&&(marked||t===focus||t.chasing)){
-        plate(t,w*.97-119*scale,h*.04+23*scale,true)
-        continue
-      }
-      if(t===focus||!t.hp||cam.position.distanceToSquared(t.pos)>115**2)continue
-      const above=this.temp.copy(t.pos).setY(t.height*1.1+.6)
-      const {x,y,z}=this.project(above,cam,this.to)
-      if(z<1||x<50||x>w-50||y<28||y>h-24)continue
-      if(!clearPath(f.world,cam.position,above.setY(.92*t.height)))continue
-      plate(t,x,y,false)
     }
-    if(focus&&!focus.boss)plate(focus,w/2,h*.13+13*scale,true)
-    p.restore()
   }
   draw(f,cam,pilot,t,dt,combat){
     const p=this.ctx,w=this.w,h=this.h,x=w/2,y=h/2
@@ -341,15 +283,22 @@ export class Instruments {
       const fast=Math.max(clamp((speed-25)/28),f.leap.pulse)
       if(fast>0){
         p.save()
-        p.translate(x,y);p.scale(x,y)
-        p.strokeStyle='white'
-        const rush=combat?.dash,inner=rush ? .31 : .54
+        const rush=combat?.dash,inner=rush ? .36 : .54
+        const focus=rush&&this.project(rush.mark.point,cam,this.from)
+        if(focus&&focus.z>0)p.translate(focus.x,focus.y)
+        else p.translate(x,y)
+        p.scale(x,y)
         for(const [a,shift,len,alpha] of this.streaks){
           const r=inner+((shift+t*(1.42+len)*(rush?2:1))%1)*.72
           const l=(.055+.19*len)*fast,dx=Math.cos(a),dy=Math.sin(a)
-          p.globalAlpha=fast*(rush ? .84 : .46)*alpha*clamp((r-inner)*3.2)
-          p.lineWidth=(.94+len)/y
-          p.beginPath();p.moveTo(r*dx,r*dy);p.lineTo((r+l)*dx,(r+l)*dy);p.stroke()
+          p.globalAlpha=fast*(rush ? .71 : .46)*alpha*clamp((r-inner)*3.2)
+          const width=(.72+len)/y
+          p.fillStyle=rush?(len>.81?'#ffe2a1':'#dffaff'):'#fff'
+          p.beginPath()
+          p.moveTo(r*dx,r*dy)
+          p.lineTo((r+l)*dx-dy*width,(r+l)*dy+dx*width)
+          p.lineTo((r+l)*dx+dy*width,(r+l)*dy-dx*width)
+          p.fill()
         }
         p.restore()
       }
@@ -381,66 +330,31 @@ export class Instruments {
           p.restore()
         }
       }
-      if(dt&&(f.boosting||f.diving)&&pilot.root.visible){
-        for(const port of pilot.ports){
-          const pos=port.getWorldPosition(v())
-          const thrust=f.diving?v(0,-1,0):f.boostDirection
-          pos.addScaledVector(thrust,-.35)
-          const vel=thrust.clone().multiplyScalar(-8)
-          vel.addScaledVector(f.right,(Math.random()-.5)*2)
-          vel.y+=Math.random()*2-1
-          this.jets.push({pos,vel,age:0})
-        }
-      }
-      for(let i=this.jets.length-1;i>=0;i--){
-        const j=this.jets[i]
-        j.age+=dt
-        if(j.age>.33){this.jets.splice(i,1);continue}
-        j.pos.addScaledVector(j.vel,dt)
-        const {x,y,z}=this.project(j.pos,cam,this.temp)
-        if(z<1) continue
-        p.fillStyle='rgba(234,250,255,'+(.34*(1-j.age/.33)**2)+')'
-        p.beginPath();p.arc(x,y,(.045+j.age*.83)*h/z,0,Math.PI*2);p.fill()
-      }
+
     }
-    for(let i=0;i<2;i++){
-      const reel=f.hooks[i]
+    if(fighting&&f.settings.motion&&combat.slash?.point)this.strikeBurst(combat.slash,cam)
+    if(f.settings.reticles===false)return
+    if(f.settings.markers)for(const reel of f.hooks){
       const visible=reel.active||reel.returning
-      if(!visible&&(!reel.target||reel.blocked||!f.settings.markers||reel.napeAim))continue
+      if(!visible&&(!reel.target||reel.blocked||reel.napeAim))continue
       const end=visible?reel.tip:reel.preview
       this.project(end,cam,this.to)
       const bx=this.to.x,by=this.to.y
-      if(visible&&pilot.root.visible){
-        const port=pilot.ports[i].getWorldPosition(this.temp)
-        this.project(port,cam,this.from)
-        const ax=this.from.x,ay=this.from.y
-        p.beginPath()
-        p.moveTo(ax,ay)
-        if(reel.rope.edge){
-          const pivot=this.project(reel.rope.bend,cam,this.temp)
-          p.lineTo(pivot.x,pivot.y)
-          if(pivot.z>0)p.lineTo(bx,by)
-        }else{
-          const bend=reel.caught?0:Math.min(24,Math.hypot(bx-ax,by-ay)*.15)
-          p.quadraticCurveTo((ax+bx)*.5+reel.side*bend,(ay+by)*.5+bend+2,bx,by)
-        }
-        p.lineJoin='round'
-        p.lineWidth=2.9;p.strokeStyle='#122131e8';p.stroke()
-        p.lineWidth=1;p.strokeStyle='#f1e6cb';p.stroke()
-      }
       if(this.to.z<.2||bx<0||bx>w||by<0||by>h)continue
+      // Leave the metal head unobstructed. Fade in an open diamond at range.
+      if(visible&&(this.to.z<24||!clearPath(f.world,cam.position,end)))continue
       p.save();p.translate(bx,by);p.rotate(Math.PI*.25)
+      if(visible)p.globalAlpha=smooth((this.to.z-24)/28)
+      const r=visible?6:4
       p.lineWidth=3.7;p.strokeStyle='#07132794'
-      p.strokeRect(-4,-4,8,8)
+      p.strokeRect(-r,-r,r*2,r*2)
       p.lineWidth=1.65;p.strokeStyle=reel.caught?'#ffcc33':'#fff'
-      p.strokeRect(-4,-4,8,8)
-      if(visible){p.fillStyle=p.strokeStyle;p.fillRect(-2,-2,4,4)}
+      p.strokeRect(-r,-r,r*2,r*2)
       p.restore()
     }
     // Project the same two rays used for picking. Camera roll and speed
     // zoom can change the screen positions without changing their spread.
     if(fighting){
-      if(f.settings.motion&&combat.slash?.point)this.strikeBurst(combat.slash,cam)
       if(!(combat.slash?.hitAge<.2))this.attackSight(combat,locked)
       if(combat.dash)return
     }

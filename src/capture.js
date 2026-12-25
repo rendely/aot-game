@@ -74,15 +74,13 @@ export class Capture {
     // Unwind the original crouch, respecting Bastion's damaged knees.
     attack.age=attack.windup+(direct?.68+.32*lift:lift)*attack.recovery
     body.pose(actor,start,this.time+age)
-    const {spine,head,jaw,mouth}=body
+    const {spine,head,jaw}=body
     spine.rotation.x+=swing*.52+(bite?-.14*lift+.22*close:.11*slack)
     spine.rotation.y+=s*(toss?.45*lift-.85*swing:-.14*lift)
     head.rotation.set(bite?-.34*lift+.5*close:.21+.24*slack,s*(bite?0:.31*lift),-.1*s*lift)
     const gape=bite?ease(age,0,direct?.32:.89)*(1-close):0
     jaw.rotation.x=.04+.76*gape
     jaw.position.z=.06+.19*gape
-    mouth.scale.y=.146+.16*gape
-    mouth.position.y=.426-.15*gape
 
     const scale=height/10
     const hand=v(s*1.22,3.55-.46*slack,2.18-.28*close)

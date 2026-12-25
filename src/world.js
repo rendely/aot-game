@@ -2,6 +2,7 @@ import { v } from './math.js'
 
 export const spawn = v(0, 23, 96)
 export const LIMIT = 270
+export const gate = {halfWidth:8, spring:10, depth:10, get exit(){return -LIMIT-this.depth}}
 const SIZE = 24
 const cell = n => Math.floor(n/SIZE)
 const key = (x,z) => 256*x+z

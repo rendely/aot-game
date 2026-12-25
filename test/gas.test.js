@@ -99,6 +99,8 @@ for(const heights of [true,false]){
       assert.equal(spot.wait,30)
       paint(0)
       assert.equal(group.children[1].count,pool.spots.length-1)
+      assert.equal(group.children[2].count,pool.spots.length-1)
+      assert.equal(group.children[2].instanceMatrix,group.children[1].instanceMatrix)
       f.gasFraction=0
       pool.step(f,1)
       assert.equal(f.gas,0)
@@ -108,6 +110,7 @@ for(const heights of [true,false]){
       pool.reset()
       paint(1)
       assert.equal(group.children[1].count,pool.spots.length)
+      assert.equal(group.children[2].count,pool.spots.length)
     }
     assert.equal(events.filter(key=>key==='refill').length,pool.spots.length*2)
   })

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {v,random} from './math.js'
+import {bloom} from './lighting.js'
 import {roofAt} from './world.js'
 
 export const DEFAULT_GAS=100
@@ -60,8 +61,7 @@ export class Refills {
   }
 }
 
-// Batch the cylinders, brass collars, luminous bands and floating beacons
-// into two draws, independent of the number of pickups in the district.
+// Tanks, beacons and halos each take one draw for the entire district.
 export function canisterView(group,refills){
   const parts=[
     [0,.32,.96,0x14334a],[0,.33,.61,0x12e3c0],
@@ -72,11 +72,13 @@ export function canisterView(group,refills){
   const tanks=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,12),
     new T.MeshLambertMaterial({emissive:0x032022}),count*parts.length)
   const beacons=new T.InstancedMesh(new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({color:0x44ffda}),count)
+    new T.MeshBasicMaterial({color:new T.Color(.075,3.6,2.1)}),count)
   const obj=new T.Object3D(),color=new T.Color()
   for(let i=0;i<count;i++)for(let j=0;j<parts.length;j++)
     tanks.setColorAt(i*parts.length+j,color.setHex(parts[j][3]))
   group.add(tanks,beacons)
+  const halos=bloom(group,count,0x27ffda,3.4)
+  halos.instanceMatrix=beacons.instanceMatrix
   // The active instance list changes on pickup and respawn.
   tanks.frustumCulled=beacons.frustumCulled=false
   return time=>{
@@ -95,6 +97,7 @@ export function canisterView(group,refills){
       obj.updateMatrix()
       beacons.setMatrixAt(beacons.count++,obj.matrix)
     }
+    halos.count=beacons.count
     tanks.instanceMatrix.needsUpdate=beacons.instanceMatrix.needsUpdate=true
   }
 }

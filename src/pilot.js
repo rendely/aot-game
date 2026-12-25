@@ -2,6 +2,8 @@ import * as T from 'three'
 import { v, clamp, damp, turn, random, smooth } from './math.js'
 import {CUT_TIME,cutAcross} from './combat.js'
 import {RELEASE} from './capture.js'
+import {contactShadow,lit} from './lighting.js'
+import {turbulence} from './particles.js'
 
 const navy=0x182b41, ink=0x111b2d, blue=0x2c4c63, leather=0x663822, seam=0xba7442,
       gold=0xffb31b, yellow=0xffd63c, linen=0xe3d6b7, iron=0x435563, steel=0xa9bdc2,
@@ -10,6 +12,40 @@ const materials=new Map()
 function mat(c){
   if(!materials.has(c)) materials.set(c,new T.MeshLambertMaterial({color:c,flatShading:true,side:T.DoubleSide}))
   return materials.get(c)
+}
+// Combine rigid details in joint-local space. Keep movable joints, the
+// deforming scarf and the transparent blade trail as independent objects.
+function batchSuit(root){
+  const suit=lit(new T.MeshLambertMaterial({flatShading:true,vertexColors:true}),'actor')
+  function bake(parent){
+    const positions=[],colors=[],finish=[],point=v()
+    for(const mesh of [...parent.children]){
+      if(mesh.isGroup){bake(mesh);continue}
+      if(mesh.userData.deforming)continue
+      const {index,attributes:{position}}=mesh.geometry
+      const color=mesh.material.color,c=color.getHex()
+      const metal=[brass,steel,iron,0xc6e7f3,0xf5ffff].includes(c)
+      const scatter=c===skin?1:c===yellow||c===gold?.6:0
+      mesh.updateMatrix()
+      for(let j=0;j<(index||position).count;j++){
+        point.fromBufferAttribute(position,index?index.getX(j):j).applyMatrix4(mesh.matrix)
+        positions.push(point.x,point.y,point.z)
+        colors.push(color.r,color.g,color.b)
+        finish.push(scatter,metal?1:0)
+      }
+      parent.remove(mesh)
+    }
+    if(!positions.length)return
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    g.setAttribute('finish',new T.Float32BufferAttribute(finish,2))
+    g.computeVertexNormals()
+    const mesh=new T.Mesh(g,suit)
+    mesh.receiveShadow=true
+    parent.add(mesh)
+  }
+  bake(root)
 }
 function place(parent,obj,x=0,y=0,z=0){
   parent.add(obj); obj.position.set(x,y,z);return obj
@@ -34,7 +70,7 @@ function cord(p,c,a,b,r){
   o.quaternion.setFromUnitVectors(v(0,1,0),dir.normalize())
   return o
 }
-function rig(parent,s){
+function rig(parent,s,nozzles){
   const p=joint(parent,s*.311,.027,.007)
   p.rotation.set(-.175,.125*s,-.12*s)
   box(p,ink,0,0,0,.205,.194,.742)
@@ -54,6 +90,7 @@ function rig(parent,s){
   box(p,brass,.086*s,.025,.316,.059,.082,.092)
   for(const [x,r,c] of [[.116,.132,ink],[.136,.113,steel],[.149,.09,navy],[.158,.045,brass]])
     taper(p,c,s*x,.093,-.21,r,r,.026,1,12).rotation.z=Math.PI/2
+  nozzles.push(joint(p,0,-.004,.472))
   return joint(p,s*.174,.093,-.21)
 }
 
@@ -68,7 +105,7 @@ function swingPhase(cut,rush){
 // One tapered crescent with a white leading edge, a gold rim and a pair
 // of fine trailing filaments. Alpha falls away on both ends of the arc.
 function bladeWake(parent,position){
-  const count=36,geometry=new T.BufferGeometry(),indices=[],colors=[]
+  const count=36,geometry=new T.BufferGeometry(),indices=[],colors=[],uv=[]
   const bands=[
     [0,0x67d9ff,0],[.44,0x83e8ff,.34],[.72,0xf0fcff,.82],[.84,0xffffff,1],
     [.92,0xffe681,1],[1,0xffad19,0],
@@ -82,6 +119,7 @@ function bladeWake(parent,position){
     const [,color,alpha]=bands[j]
     const {r,g,b}=new T.Color(color)
     colors.push(r,g,b,alpha*Math.min(1,i/9))
+    uv.push(i/count,bands[j][0])
     if(i===count||j===stride-1)continue
     const k=i*stride+j
     indices.push(k,k+1,k+stride,k+1,k+stride,k+stride+1)
@@ -89,10 +127,39 @@ function bladeWake(parent,position){
   geometry.setIndex(indices)
   geometry.setAttribute('position',vertices)
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
-  const mesh=place(parent,new T.Mesh(geometry,new T.MeshBasicMaterial({
-    vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false
-  })),...position)
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  const material=new T.ShaderMaterial({
+    uniforms:{phase:{value:0},noiseMap:{value:turbulence()}},
+    vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec4 tint;
+      varying vec2 st;
+      void main(){
+        tint=color;
+        st=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform float phase;
+      uniform sampler2D noiseMap;
+      varying vec4 tint;
+      varying vec2 st;
+      void main(){
+        vec2 flow=vec2(st.x*.41-phase*.7,st.y*1.35);
+        vec3 n=texture2D(noiseMap,flow).rgb;
+        float fringe=smoothstep(.12,.76,n.r*.6+n.b*.4);
+        float hot=exp(-145.*pow(abs(st.y-.84),2.));
+        float streak=mix(.31,1.24,fringe);
+        float alpha=tint.a*clamp((.91-phase)*3.8,0.,1.)*smoothstep(.1,.26,phase);
+        vec3 light=sqrt(tint.rgb)*(.71+.58*streak)+vec3(.62,.84,1.)*hot;
+        gl_FragColor=vec4(light,alpha*mix(streak,1.,hot));
+      }`
+  })
+  material.forceSinglePass=true
+  const mesh=place(parent,new T.Mesh(geometry,material),...position)
+  mesh.userData.deforming=true
   mesh.frustumCulled=false
+  mesh.renderOrder=7
   return {mesh,vertices,bands,count}
 }
 
@@ -136,7 +203,7 @@ function sword(shoulder,elbow){
       }
     }
     vertices.needsUpdate=true
-    wake.material.opacity=clamp((.91-phase)*3.8)*clamp(sweep*4)
+    wake.material.uniforms.phase.value=phase
     shoulder.quaternion.slerp(target.setFromUnitVectors(down,axis),weight)
     elbow.rotation.x*=1-weight
     wrist.rotation.set(-1.57*(1-weight),0,.65*(1-weight))
@@ -151,7 +218,13 @@ function streamer(p,small){
   const idx=[]
   for(let i=0;i<n*2;i+=2)idx.push(i,i+1,i+2,i+2,i+1,i+3)
   g.setIndex(idx)
-  const cloth=place(p,new T.Mesh(g,mat(small?0xe88a17:0xffbf19)),.095,.638,.146)
+  const finish=new Float32Array(2*attr.count)
+  for(let i=0;i<finish.length;i+=2)finish[i]=.94
+  g.setAttribute('finish',new T.BufferAttribute(finish,2))
+  const silk=lit(new T.MeshLambertMaterial({color:small?0xe88a17:0xffbf19,side:T.DoubleSide}),'actor')
+  const cloth=place(p,new T.Mesh(g,silk),.095,.638,.146)
+  cloth.receiveShadow=true
+  cloth.userData.deforming=true
   cloth.frustumCulled=false
   return (time,flying,speed)=>{
     const length=(small?.94:1.53)+speed*.003
@@ -175,6 +248,7 @@ export class Pilot {
   legs=[]
   arms=[]
   ports=[]
+  nozzles=[]
   ribbons=[]
   speed=0
   flight=0
@@ -220,7 +294,7 @@ export class Pilot {
       box(knee,seam,.044*s,-.201,.078,.022,.248,.018)
       ball(knee,0x412926,0,-.405,-.049,.096,.099,.185)
       box(knee,ink,0,-.475,-.044,.165,.04,.298)
-      this.ports.push(rig(hips,s))
+      this.ports.push(rig(hips,s,this.nozzles))
       const shoulder=joint(chest,.257*s,.512,0)
       const elbow=joint(shoulder,0,-.303,0)
       this.arms.push({shoulder,elbow,s,x:0,z:0})
@@ -257,7 +331,8 @@ export class Pilot {
     }
     ball(chest,gold,.111,.641,.147,.099,.083,.08)
     this.ribbons=[streamer(chest,true),streamer(chest,false)]
-    this.shadow=new T.Mesh(new T.CircleGeometry(.42,20),new T.MeshBasicMaterial({color:0x191533,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide}))
+    batchSuit(this.root)
+    this.shadow=new T.Mesh(new T.CircleGeometry(.7,20),contactShadow(0x191533))
     scene.add(this.shadow)
   }
 
@@ -270,7 +345,7 @@ export class Pilot {
     const floor=world.floor(point),gap=point.y-floor
     this.shadow.visible=gap<5&&gap>=0
     if(this.shadow.visible){
-      this.shadow.position.set(point.x,floor+.032,point.z)
+      this.shadow.position.set(point.x,floor+(floor===0?.145:.032),point.z)
       this.shadow.rotation.set(-Math.PI/2,t.yaw,0,'YXZ')
       this.shadow.scale.set(1.25+1.1*tumble,1,1)
       this.shadow.material.opacity=.42/(1+gap)
@@ -367,8 +442,8 @@ export class Pilot {
     const floor=f.world.floor(feet)
     const gap=Math.max(0,feet.y-floor)
     this.shadow.visible=gap<9
-    this.shadow.material.opacity=.33/(1+.8*gap)
-    this.shadow.position.set(feet.x,floor+(intro?.134:.032),feet.z)
+    this.shadow.material.opacity=.58/(1+.8*gap)
+    this.shadow.position.set(feet.x,floor+(floor===0||intro?.145:.032),feet.z)
     this.shadow.rotation.x=-Math.PI*.5
     this.shadow.scale.set(1.25,1,1)
   }

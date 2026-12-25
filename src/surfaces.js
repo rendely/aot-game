@@ -1,8 +1,12 @@
 import * as T from 'three'
 import {random} from './math.js'
+import {lit} from './lighting.js'
+import {relief} from './relief.js'
 
 // Repeating, hand-drawn cells keep the whole district in a few draw calls.
+let shared
 export function surfaces(){
+  if(shared)return shared
   const rand=random(213)
   const mats={}
   function paint(key,n,draw){
@@ -22,13 +26,23 @@ export function surfaces(){
     draw(p,fill,line,disk)
     p.globalAlpha=.075
     for(let i=0;i<9000;i++)fill(rand()>.5?'#453941':'#fff',rand()*256,rand()*256,1+rand()*2,1.5)
+    const detailed=['tiles','stone','road'].includes(key)||key.startsWith('bay')
+    let maps
+    if(detailed){
+      const pixels=p.getImageData(0,0,n,n)
+      maps=relief(key,n,pixels.data)
+      p.putImageData(pixels,0,0)
+    }
     const map=new T.CanvasTexture(c)
     map.wrapS=map.wrapT=T.RepeatWrapping
     map.colorSpace=T.SRGBColorSpace
     map.anisotropy=4
-    mats[key]=new T.MeshLambertMaterial({map,vertexColors:true})
+    const options={map,vertexColors:true}
+    mats[key]=detailed?
+      lit(new T.MeshStandardMaterial({...options,...maps}),key.startsWith('bay')?'windows':'masonry'):
+      lit(new T.MeshLambertMaterial(options))
   }
-  mats.plain=new T.MeshLambertMaterial({vertexColors:true})
+  mats.plain=lit(new T.MeshLambertMaterial({vertexColors:true}))
   for(let k=0;k<4;k++) paint('bay'+k,256,(p,fill,line,disk)=>{
     fill('#fffaf0',0,0,256,256)
     for(let i=0;i<50;i++) fill('rgba(140,98,70,.07)',rand()*256,rand()*256,7+rand()*28,2+rand()*6)
@@ -52,8 +66,12 @@ export function surfaces(){
       fill('#b79d82',70,85,116,105)
     }else fill(wood,74,46,108,145)
     fill('#413f49',83,k===3?82:56,90,k===3?99:126)
-    fill('#657886',89,69,78,106)
-    fill('#4d5d68',89,134,78,40)
+    const glass=p.createLinearGradient(0,69,0,175)
+    glass.addColorStop(0,'#18304a');glass.addColorStop(.64,'#48718b');glass.addColorStop(1,'#92bad1')
+    fill(glass,89,69,78,106)
+    fill('#172b4677',89,134,78,40)
+    line('#cbefff5c',4,94,121,118,91)
+    line('#cbefff45',2,136,161,162,128)
     fill('#dbbb91',123,k===3?44:54,8,128)
     fill('#d9b58a',83,102,90,7)
     if(k!==3){
@@ -123,5 +141,43 @@ export function surfaces(){
     for(const y of [59,98,137])line('#ffdd8c',18,53,y+48,128,y,203,y+48)
     fill('#ffcc6c',0,232,256,8)
   })
+  paint('cupola',256,(p,fill,line)=>{
+    fill('#cbd5d9',0,0,256,256)
+    for(let j=0;j<9;j++){
+      const x=j*32
+      fill('#a3b7ae',x,0,2,256)
+      fill('#ffffff',x+2,0,3,256)
+      fill('#526169',x+5,0,3,256)
+      for(let i=0;i<25;i++)fill('#5362682b',x+rand()*31,rand()*255,2,rand()*64)
+    }
+    for(let j=0;j<4;j++)line('#44576988',1.5,0,64*j+1,256,64*j+1)
+    fill('#293a4a',0,236,256,20)
+    fill('#fff8dc',0,237,256,5)
+  })
+  paint('flag',128,(p,fill,line)=>{
+    fill('#fff',0,0,256,256)
+    fill('#465566',227,0,8,256)
+    for(const y of [13,228])fill('#645951',0,y,256,8)
+    for(const x of [49,90,131])line('#304452',16,x,54,x+42,128,x,202)
+  })
+  paint('leaf',128,(p,fill,line,disk)=>{
+    fill('#7d937a',0,0,256,256)
+    for(let i=0;i<460;i++){
+      const x=rand()*256,y=rand()*256
+      const radius=3+rand()*19
+      disk(['#527965','#aec087','#d6df9d','#e5eca8','#83976f'][i%5],x,y,radius)
+      disk('#feffd967',x+3,y-4,radius*.8)
+    }
+  })
+  paint('ridge',256,(p,fill,line)=>{
+    fill('#ebd2bd',0,0,256,256)
+    for(let i=0;i<2;i++){
+      fill('#655352',0,i*128,256,6)
+      fill('#fff0d4',0,i*128+6,256,11)
+    }
+    for(let i=0;i<260;i++)fill('#75412825',rand()*256,rand()*256,rand()*45,rand()*6)
+  })
+  mats.lamp=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(4.,2.15,1.25)})
+  shared=mats
   return mats
 }

@@ -199,10 +199,10 @@ test('the target remains solid at contact and fades if it comes between camera a
   while(c.dash)tick()
   assert.equal(t.hp,0)
   view.update(t,cam,f.origin,true)
-  assert.equal(view.material.opacity,1)
+  assert.ok(Object.values(view.materials).every(m=>m.opacity===1))
   cam.position.copy(t.pos).setY(f.origin.y).z-=8
   view.update(t,cam,f.origin,true)
-  assert.ok(view.material.opacity<1)
+  assert.ok(Object.values(view.materials).every(m=>m.opacity<1))
 })
 
 test('rush, contact, recovery and ordinary swings keep all three blade trails finite',()=>{
@@ -220,7 +220,7 @@ test('rush, contact, recovery and ordinary swings keep all three blade trails fi
       hit||=!!c.slash?.point
       scene.traverseVisible(m=>{
         assert.ok(m.matrixWorld.elements.every(Number.isFinite))
-        if(m.material?.vertexColors){
+        if(m.material?.vertexColors&&m.material.transparent){
           trail=true
           assert.ok(m.geometry.attributes.position.array.every(Number.isFinite))
         }

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {shapes,giantSurfaces,flexJaw} from './anatomy.js'
+import {contactShadow,lit} from './lighting.js'
 import {clamp,lerp,smooth,v} from './math.js'
 
 const palettes={
@@ -8,49 +10,6 @@ const palettes={
   Bastion:{skin:0x965137,hair:0xced0ca,locks:0xfff4de,cloth:0x432649,hem:0xffbf46,width:1.1}
 }
 
-// Horizontal elliptical sections, from the lowest ring to the highest.
-// Each section has a height, two radii, and an optional fore/aft offset.
-function profile(rows,n=12){
-  const pos=[],index=[]
-  for(const [y,w,d,z=0] of rows){
-    const base=pos.length/3
-    for(let i=0;i<n;i++){
-      const a=2*Math.PI*i/n
-      pos.push(w*Math.sin(a),y,z+d*Math.cos(a))
-      if(!base)continue
-      const j=base+i,k=base+(i+1)%n
-      index.push(j-n,k-n,j,j,k-n,k)
-    }
-  }
-  const last=pos.length/3-n
-  for(let i=1;i<n-1;i++)index.push(0,i+1,i,last,last+i,last+i+1)
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setIndex(index)
-  g.computeVertexNormals()
-  return g
-}
-
-const shapes={
-  box:new T.BoxGeometry(),round:new T.IcosahedronGeometry(1,1),lock:new T.IcosahedronGeometry(1,0),
-  body:profile([
-    [-.25,.81,.50],[.4,.96,.56],[.91,.88,.55],[1.53,.98,.60],[2.15,1.25,.68],
-    [2.66,1.39,.73],[3,1.45,.60],[3.2,1.25,.5],[3.5,.42,.41],[3.98,.38,.37,.09]
-  ],16),
-  skull:profile([
-    [.32,.37,.36,.11],[.49,.49,.5,.06],[.73,.585,.57,.035],[.94,.62,.57],
-    [1.19,.60,.56,-.035],[1.38,.48,.5,-.05],[1.52,.23,.29,-.06]
-  ],16),
-  thigh:profile([[-2.37,.305,.32],[-2.04,.37,.40],[-1.25,.49,.54,.025],[-.58,.565,.60],[-.15,.52,.50],[.2,.38,.34]]),
-  shin:profile([[-2.22,.22,.23],[-1.84,.215,.25],[-1.24,.299,.33,-.04],[-.74,.39,.445,-.079],[-.28,.35,.37],[-.04,.305,.33]]),
-  upper:profile([[-1.75,.265,.26],[-1.43,.31,.315],[-1.05,.416,.435],[-.7,.402,.416],[-.38,.46,.48],[.05,.43,.47]]),
-  forearm:profile([[-1.56,.195,.207],[-1.3,.22,.245],[-.91,.29,.33],[-.45,.35,.403],[-.17,.335,.324],[0,.26,.27]]),
-  band:profile([[-.5,.94,.94],[-.39,1,1],[.39,1,1],[.5,.94,.94]],16),
-  wrap:profile([[-.6,1.22,.85],[-.22,1.17,.78],[.21,1.085,.67],[.47,1,.63]],16),
-  sash:profile([[-.16,1.09,.70],[.14,1.035,.68]],16),
-  // The separate panels overlap the continuous wrap as the legs move.
-  flap:profile([[-1.98,.45,.068,.19],[-1.76,.63,.084,.16],[-.97,.71,.12,.09],[-.56,.69,.12,.07],[0,.76,.10,0]],8)
-}
 function joint(parent,x=0,y=0,z=0){
   const node=new T.Group()
   parent.add(node)
@@ -60,6 +19,11 @@ function joint(parent,x=0,y=0,z=0){
 const down=v(0,-1,0),aim=v(),waist=v(0,.37,0),tint=new T.Color(),flash=new T.Color(0xffebc3)
 const shadowShape=new T.CircleGeometry(1,20)
 export const LANDING=.84
+
+// Distance between two heel strikes of the same foot in rig coordinates.
+export function strideLength(t){
+  return t.boss?4.3:lerp(7.4,10.4,smooth((t.speed/t.run-.145)/.855))
+}
 
 // Look for room down the street, leaving space for the legs behind the
 // hips. Favor falling forward, then pivot away from nearby facades.
@@ -105,7 +69,7 @@ export class TitanBody {
       node.rotation.set(pitch,0,roll)
       node.matrixAutoUpdate=false
       const list=parts[shape]??=[]
-      list.push({node,color:new T.Color(color)})
+      list.push({node,color:new T.Color(color),scatter:color===skin||color===shade||color===blush?1:0})
       return node
     }
     const ball=(parent,c,...args)=>piece(parent,'round',c,...args)
@@ -117,73 +81,75 @@ export class TitanBody {
     const head=this.head=joint(spine,0,3.5,.15)
     const jaw=this.jaw=joint(head,0,.54,.06)
     this.neck=piece(spine,'body',skin,0,0,0,width,1,width)
+    head.scale.x=kind==='Slate'?1.085:kind==='Ivory'?.935:1
     piece(head,'skull',skin)
-    // Projecting nose, cheekbones and an articulated chin under a snarl.
-    ball(head,skin,0,.758,.578,.119,.22,.128)
-    ball(head,blush,0,.637,.653,.153,.091,.129)
-    this.mouth=ball(head,0x461c1c,0,.426,.493,.372,.146,.117)
-    ball(jaw,blush,0,-.185,.216,.478,.277,.348)
-    ball(jaw,skin,0,-.281,.417,.327,.161,.144)
-    for(let i=-3;i<=3;i++){
-      const z=.608-.009*i*i
-      piece(head,'box',0xffeed0,i*.087,.474,z,.082,.087,.04)
-      piece(jaw,'box',0xfbe5bf,i*.082,-.162,z-.064,.079,.061,.033)
+    // The nose, cheeks, orbital sockets and brow ridge are part of the
+    // skull. Eyelids sit over the eye whites, which blink as a unit.
+    for(let i=-4;i<=4;i++){
+      const z=.545-.0036*i*i,x=.046*i
+      const enamel=Math.abs(i)>2?0xbba081:0xecd9c2
+      const tooth=piece(head,'tooth',enamel,x,.437+.00092*i*i,z,.023,.056,.014)
+      tooth.rotation.y=i*.137
+      piece(jaw,'tooth',0xcebda8,x*.94,-.149+.00079*i*i,z-.067,.022,.035,.015).rotation.y=i*.14
     }
+    this.eyes=[]
     for(const s of [-1,1]){
-      ball(head,blush,s*.595,.711,-.013,.117,.206,.122)
-      ball(head,shade,s*.65,.728,.053,.047,.107,.058)
-      ball(head,skin,s*.353,.657,.395,.215,.181,.133)
-      ball(head,shade,s*.263,.858,.502,.233,.136,.092,.17*s)
-      ball(head,0xfff5e5,s*.252,.852,.548,.177,.099,.073,.2*s)
-      ball(head,0x302127,s*.227,.845,.609,.057,.08,.025)
-      ball(head,0xffffff,s*.212,.869,.631,.014,.018,.01)
-      ball(head,skin,s*.23,1.015,.482,.316,.139,.138,.28*s)
-      ball(head,hair,s*.253,.994,.598,.269,.058,.044,.31*s)
-      ball(head,shade,s*.075,.592,.723,.047,.022,.026)
-      // Clavicles, chest, obliques and shoulder blades follow the torso.
-      ball(spine,skin,s*.704*width,2.685,.551*width,.723*width,.415,.248*width,s*.055)
-      ball(spine,skin,s*.762*width,3.143,.31*width,.755*width,.134,.171,-s*.04)
-      ball(spine,blush,s*.842*width,1.667,.123,.232*width,.756,.415,-s*.244)
-      ball(spine,skin,s*.714*width,2.659,-.474*width,.655*width,.667,.251,s*.32)
-      for(let i=0;i<3;i++)ball(spine,skin,s*.331*width,2.013-.421*i,(.486-.033*i)*width,.393*width,.298,.169*width)
+      ball(head,blush,s*.545,.754,-.025,.103,.163,.089,s*-.18)
+      ball(head,shade,s*.604,.762,.008,.041,.102,.06)
+      ball(head,skin,s*.575,.685,.048,.035,.065,.044)
+      const socket=joint(head,s*.22,.85,.461)
+      socket.rotation.set(0,.365*s,.105*s)
+      this.eyes.push(socket)
+      ball(socket,0x502c22,0,.006,.003,.127,.046,.049)
+      ball(socket,0xc9b8a6,0,0,.017,.115,.038,.044)
+      ball(socket,kind==='Ivory'?0x445648:0x502f19,-s*.016,0,.058,.042,.038,.009)
+      ball(socket,0x180d0d,-s*.016,.002,.065,.025,.027,.006)
+      ball(socket,0xfff9df,.007-s*.016,.016,.069,.008,.009,.003)
+      ball(socket,blush,0,-.039,.022,.104,.019,.023)
+      ball(socket,shade,0,.042,.031,.115,.015,.024,.09*s)
+      ball(head,hair,s*.202,.957,.552,.149,.026,.037,.263*s).rotation.y=s*.488
+      ball(head,hair,s*.338,.984,.461,.086,.018,.025,-.18*s).rotation.y=s*.622
+      ball(head,0x51291c,s*.068,.619,.649,.029,.011,.019,-.21*s)
     }
-    ball(spine,shade,0,.938,.566*width,.055,.077,.033)
-    // Bastion's silver crest leaves the back of the neck exposed.
-    if(kind==='Bastion'){
-      ball(head,hair,0,1.29,-.09,.67,.39,.61)
-      for(let i=-3;i<=3;i++){
-        const edge=Math.abs(i)/3
-        piece(head,'lock',i%2?hair:locks,i*.165,1.53-edge*.2,-.11,
-          .23,.34,.84-edge*.22,-.23*i,.43)
+
+    const tied=kind==='Cinder',crest=kind==='Bastion',beard=kind==='Slate'
+    ball(head,hair,0,1.248,-.073,.586,.353,.564)
+    ball(head,hair,0,.992,-.286,.539,.458,.344)
+    // Curve the locks away from the forehead, with finer wisps framing
+    // the temples. Leave the strike point below the hairline uncovered.
+    for(let i=0;i<30;i++){
+      const a=2*Math.PI*i/30,front=Math.cos(a),side=Math.sin(a)
+      const length=(beard?.128:.217)+.078*Math.sin(11*i)+.097*(1-front)
+      const lock=piece(head,'lock',i%4?hair:locks,side*.512,1.154+.21*front,front*.48-.051,
+        .119+.016*Math.cos(i),length,.116,0,0)
+      lock.rotation.set(-.36+.17*Math.cos(i),a,(tied?-.54*side-.21:.42)+.33*Math.cos(i*7),'YXZ')
+    }
+    if(crest){
+      for(let i=-7;i<=7;i++){
+        piece(head,'lock',i%2?hair:locks,i*.067,1.513-.004*i*i,-.032,
+          .105,.282,.618-.003*i*i,-.093*i,.36)
+      }
+      for(const s of [-1,1])ball(head,hem,s*.576,.576,.013,.046,.069,.046)
+    }else if(beard){
+      for(let i=-10;i<=10;i++){
+        const a=i*.132,c=Math.cos(a)
+        piece(jaw,'lock',i%3?hair:locks,.384*Math.sin(a),-.391+.34*(1-c),.079+.353*c,
+          .097,.149+.053*c,.104,-a*.278,.117)
       }
       for(const s of [-1,1]){
-        ball(head,hair,s*.547,1.08,-.13,.136,.298,.342)
-        ball(head,hem,s*.622,.547,.025,.091,.12,.091)
+        ball(head,hair,s*.463,.598,.163,.067,.234,.103,s*-.338)
+        for(let i=0;i<7;i++)piece(head,'lock',i%3?hair:locks,s*(.043+.031*i),.524-.003*i,.579-.0014*i*i,
+          .039,.046+.005*i,.023,s*.61,-.017).rotation.y=s*.206
       }
-    }else if(kind==='Slate'){
-      ball(head,hair,0,1.321,-.108,.614,.3,.569)
-      for(const s of [-1,1]){
-        ball(head,hair,s*.501,.485,.164,.072,.295,.202,s*-.36)
-        ball(jaw,hair,s*.293,-.215,.315,.229,.187,.247)
-        ball(head,hair,s*.164,.55,.577,.215,.064,.044,-s*.115)
-      }
-      ball(jaw,hair,0,-.366,.355,.406,.209,.239)
+    }else if(tied){
+      this.tail=joint(head,0,1.377,-.54)
+      ball(this.tail,fold,0,0,-.066,.212,.204,.146)
+      for(let i=-4;i<=4;i++)
+        piece(this.tail,'lock',i%3?hair:locks,i*.046,-.343,-.16-.12*Math.cos(i*2),
+          .126,.543+.087*Math.sin(i*6),.136,i*.092,.41)
     }else{
-      const tied=kind==='Cinder'
-      ball(head,hair,0,1.26,-.12,.689,.474,.669)
-      ball(head,hair,0,.916,-.37,.636,.596,.389)
-      for(let i=0;i<18;i++){
-        const a=2*Math.PI*i/18,front=Math.cos(a),side=Math.sin(a)
-        const lock=piece(head,'lock',i%3?hair:locks,side*.566,1.128+.262*front-.053*Math.cos(i*7),front*.546-.062,
-          .207,.299+.118*Math.sin(i*2)**2,.223,tied?-.17*side:.31,-.35)
-        lock.rotation.y=a
-      }
-      if(tied){
-        ball(head,locks,0,1.451,-.646,.39,.367,.397)
-        ball(head,hair,0,.779,-.75,.367,.663,.321,.06,-.33)
-      }else{
-        for(let i=-2;i<=2;i++)ball(head,i%2?hair:locks,i*.195,1.325,.42,.184,.33,.171,-.65,-.24)
-      }
+      for(let i=-5;i<=5;i++)piece(head,'lock',i%3?hair:locks,i*.081,1.284,.431-.006*i*i,
+        .122,.301+.079*Math.sin(i*5),.108,-.516,-.31)
     }
 
     // A woven wrap and two loose panels, tied at one hip.
@@ -198,31 +164,29 @@ export class TitanBody {
       panel.rotation.y=s>0?0:Math.PI
       this.panels.push({panel,s})
       piece(panel,'flap',cloth)
-      piece(panel,'box',hem,0,-1.686,.245,1.172,.071,.029)
+      piece(panel,'box',hem,0,-1.686,.271,1.172,.059,.022)
       piece(panel,'box',hem,0,-1.402,.259,.204,.204,.029,Math.PI/4)
       piece(panel,'box',fold,0,-1.402,.28,.108,.108,.021,Math.PI/4)
       piece(belt,'box',cloth,.94+.108*s,-.186,.623,.15,.743,.109,s*.26,-.27)
 
       const thigh=joint(hips,s*.585),knee=joint(thigh,0,-2.36),ankle=joint(knee,0,-2.19)
       piece(thigh,'thigh',skin,0,0,0,width,1,width)
-      ball(thigh,skin,s*.163,-1.225,.181,.348*width,.877,.383*width,s*.075)
-      ball(knee,skin,0,0,0,.352*width,.406,.35*width)
-      ball(knee,blush,0,.055,.265,.249,.286,.155)
+      piece(thigh,'breeches',fold,0,0,0,width,1,width)
       piece(knee,'shin',skin,0,0,0,width,1,width)
-      ball(ankle,skin,0,-.073,.186,.346,.256,.59,0,.136)
-      ball(ankle,blush,0,-.122,-.045,.306,.226,.301)
+      piece(ankle,'foot',skin)
       for(let i=0;i<5;i++)ball(ankle,skin,(i-2)*s*.135,-.238,.834-i*.049,.095-i*.006,.114,.188-i*.014)
 
-      const arm=joint(spine,s*1.451*width,2.963),elbow=joint(arm,0,-1.75),palm=joint(elbow,0,-1.585)
+      const arm=joint(spine,s*1.392*width,2.945),elbow=joint(arm,0,-1.75),palm=joint(elbow,0,-1.585)
       piece(arm,'upper',skin,0,0,0,width,1,width)
-      ball(arm,skin,0,-.052,0,.538*width,.554,.563*width)
-      ball(arm,skin,0,-.971,.185,.353*width,.607,.31*width)
-      ball(elbow,blush,0,.023,-.042,.302*width,.33,.302*width)
       piece(elbow,'forearm',skin,0,0,0,width,1,width)
       ball(palm,skin,0,-.166,0,.31,.388,.203)
       ball(palm,skin,-s*.277,-.267,.104,.121,.258,.132,-s*.413)
       const fingers=joint(palm,0,-.372,.041)
-      for(let i=0;i<4;i++)ball(fingers,skin,(i-1.5)*.135,-.162,0,.081,.252-.034*Math.abs(1-i),.096,(i-1.5)*.072)
+      for(let i=0;i<4;i++){
+        const x=(i-1.5)*.136,length=.222-.031*Math.abs(1-i)
+        ball(fingers,skin,x,-.117,0,.076,length,.083,x*.27)
+        ball(fingers,blush,x*1.1,-length-.119,.035,.068,.126,.068,x*.32,-.46)
+      }
       const limb={s,thigh,knee,ankle,arm,elbow,palm,fingers}
       this.limbs.push(limb)
       if(kind==='Bastion'){
@@ -247,7 +211,6 @@ export class TitanBody {
       this.capsule(arm,0,0,-1.75,.46*width)
       this.capsule(elbow,0,0,-1.75,.34*width)
     }
-    this.mouth.matrixAutoUpdate=true
     for(const {panel} of this.panels)panel.matrixAutoUpdate=true
     for(const list of Object.values(parts))for(const {node} of list)node.updateMatrix()
   }
@@ -323,11 +286,11 @@ export class TitanBody {
 
   startFall(t,world){
     const joints=[this.spine,this.head,this.jaw,...this.panels.map(p=>p.panel)]
-    for(const {thigh,knee,ankle,arm,elbow,fingers} of this.limbs){
-      joints.push(thigh,knee,ankle,arm,elbow,fingers)
+    for(const {thigh,knee,ankle,arm,elbow,palm,fingers} of this.limbs){
+      joints.push(thigh,knee,ankle,arm,elbow,palm,fingers)
     }
     const height=this.hips.position.y
-    this.fall={...fallSpace(t,world),height,low:clamp((4.68-height)/2.2),waist:this.spine.position.clone(),
+    this.fall={shift:this.hips.position.x,startZ:this.hips.position.z,jawZ:this.jaw.position.z,...fallSpace(t,world),height,low:clamp((4.68-height)/2.2),waist:this.spine.position.clone(),
       joints:joints.map(node=>({node,rotation:node.quaternion.clone(),length:node.scale.y}))}
   }
 
@@ -344,23 +307,27 @@ export class TitanBody {
     const thighAngle=-.4*kneel+(1.804-.37*(width-1))*drop,shinAngle=1.58*kneel+.035*drop
     const foot=2.65*kneel+.05*drop
     const ankleY=Math.max(.35+.23*kneel,1.08*Math.sin(foot)+.13*Math.cos(foot))
-    const y=ankleY+2.19*Math.cos(shinAngle)+2.36*Math.cos(thighAngle)
+    const y=ankleY+.06*drop+2.19*Math.cos(shinAngle)+2.36*Math.cos(thighAngle)
     this.root.rotation.y=t.yaw+turn*smooth(d/.74)
-    this.hips.position.set(0,lerp(height,y,blend),travel*(.55*kneel*blend+.45*drop))
+    this.hips.position.set(this.fall.shift*(1-blend),lerp(height,y,blend),
+      this.fall.startZ*(1-blend)+travel*(.55*kneel*blend+.45*drop))
     this.hips.rotation.x=tilt
     this.spine.position.copy(waist).multiplyScalar(1-blend)
     this.spine.rotation.set((.12+.48*kneel+.35*low)*(1-drop),0,.05*t.hand*(1-drop))
     this.head.rotation.set(.25-(.28-.6*(width-1))*drop,t.hand*1.18*drop,0)
     this.jaw.rotation.x=.06
+    this.jaw.position.z=lerp(this.fall.jawZ,.06,blend)
+    for(const eye of this.eyes)eye.scale.y=1-.96*smooth(d/.47)
     for(const {panel,s} of this.panels){
       panel.rotation.set(s>0?.115:-.05,s>0?0:Math.PI,0)
     }
-    for(const {s,thigh,knee,ankle,arm,elbow,fingers} of this.limbs){
-      thigh.rotation.set(thighAngle-tilt,0,s*(s===t.hand?.14:.055))
+    for(const {s,thigh,knee,ankle,arm,elbow,palm,fingers} of this.limbs){
+      thigh.rotation.set(thighAngle-tilt,0,s*(s===t.hand?.14:.055),'XYZ')
       knee.rotation.x=shinAngle-thighAngle
-      ankle.rotation.x=foot-shinAngle
+      ankle.rotation.set(foot-shinAngle,0,0)
+      palm.rotation.set(0,0,0)
       arm.rotation.set(-.12*width-.52*kneel*(1-drop),0,s*(s===t.hand?.51:.28))
-      elbow.rotation.x=-.11-.48*(1-drop)
+      elbow.rotation.set(-.11-.48*(1-drop),0,0)
       fingers.rotation.x=-.16
     }
     for(const {node,rotation,length} of joints){
@@ -377,55 +344,96 @@ export class TitanBody {
     root.scale.setScalar(h*.1)
     root.position.copy(p)
     root.rotation.y=t.yaw
-    const run=clamp(t.speed/t.run)*(t.boss?.27:1),walk=clamp(run*6.9)
-    const bob=Math.sin(t.stride),stagger=Math.sin(t.flash/.24*Math.PI)*(t.boss?.22:1)
-    const grab=a?.type==='grab',bite=a?.type==='bite'
+    const run=clamp(t.speed/t.run)*(t.boss?.27:1),walk=clamp(t.speed/(t.run*.145))
+    const phase=t.stride,bob=Math.sin(phase),weight=-Math.cos(phase)
+    const stagger=Math.sin(t.flash/.24*Math.PI)*(t.boss?.22:1)
+    const sweep=a?.type==='sweep',grab=a?.type==='grab'||sweep,bite=a?.type==='bite'
     const wind=a?clamp(a.age/a.windup):0
-    const reach=a?clamp((wind-.35)/.65)*clamp(1-(a.age-a.windup)/a.recovery):0
+    const release=a?smooth((a.age-a.windup)/a.recovery):0
+    const reach=smooth((wind-.31)/.69)*(1-release)
     const drawBack=Math.sin(wind*Math.PI)
     const low=grab?clamp(1.23-a.aim.y/(h*.58))*reach:0
     const crouch=Math.max(low*1.19,t.bend||0)
-    const strideAngle=.39+.23*run
-    const extension=4.55*Math.cos(strideAngle*bob*walk)
-    this.hips.position.y=.35+extension*Math.cos(crouch)+.09*run+.035*Math.sin(time*2.8)
+    const breath=Math.sin(time*2.16+t.x*.7)
+    const drive=walk*(1-low)
+    const pace=strideLength(t)
+    const stance=.5-.113*run
+    const travel=pace*stance*.5*drive
+    const shift=weight*(.132-.062*run)*(drive+.46*t.pivot)
+    const extension=Math.sqrt(4.47**2-(travel*bob)**2)
+    const pelvis=.34+(extension-.062*drive-.09*run+.028*breath)*Math.cos(crouch)
+    this.hips.position.set(shift,pelvis,-.19*low)
     const lunge=bite?clamp(1.48-a.aim.y/h,.45,.76):.16
-    this.spine.rotation.set(.055+.33*run-stagger*.16-.3*drawBack+low*.91+(grab&&a.aim.y>h*.85?-.14:lunge)*reach,
-      -.16*bob*walk+(grab?t.hand*(drawBack*.52-reach*.38):0),.048*bob*walk+stagger*.12)
+    const twist=grab?t.hand*(drawBack*.52-reach*(sweep?.56:.38)):0
+    this.spine.rotation.set(.061+.271*run-stagger*.16-.24*drawBack+low*.91+
+      (grab&&a.aim.y>h*.85?-.14:lunge)*reach+.012*breath,
+      -.183*Math.sin(phase-.21)*drive+twist,-.36*shift+stagger*.12+t.hand*low*.11)
     this.spine.position.copy(waist).sub(aim.copy(waist).applyQuaternion(this.spine.quaternion))
     const look=t.chasing?clamp(Math.atan2(h*.9-pilot.y,Math.max(3,Math.hypot(pilot.x-p.x,pilot.z-p.z))),-.46,.74):0
-    this.head.rotation.x=-this.spine.rotation.x*.75+look*.68+.041*Math.sin(time*2.1)
-    const snarl=.035+.136*stagger+(bite?.86*drawBack+.07*reach:.22*run+.43*drawBack)
+    const glance=sweep?smooth(wind*3)*(1-release):0
+    this.head.rotation.set(-this.spine.rotation.x*.75+lerp(look,.74,glance)*.68+.022*Math.sin(time*2.1),
+      t.lookYaw*(1-reach)-this.spine.rotation.y*.66,.21*shift+.024*breath)
+    const blink=1-.948*smooth((Math.cos(time*1.77+t.z)-.985)/.015)
+    for(const eye of this.eyes)eye.scale.y=blink
+    if(this.tail)this.tail.rotation.set(.11+.44*run+.16*Math.sin(phase*2-.7)*drive+.32*reach,0,.19*weight*drive)
+    const snarl=.023+.136*stagger+(bite?.86*drawBack+.07*reach:.136*run+.35*drawBack)
     this.jaw.rotation.x=snarl*.65
     this.jaw.position.z=.06+snarl*.22
-    this.mouth.scale.y=.146+.124*snarl
-    this.mouth.position.y=.426-.113*snarl
     for(const {panel,s} of this.panels){
-      panel.rotation.x=-.04-.19*walk-.36*Math.abs(bob)*walk-(s>0?crouch*.98:0)
-      panel.rotation.z=s*.132*bob*walk+.04*Math.sin(3*time)
+      panel.rotation.x=-.048-.17*drive-.35*Math.abs(Math.sin(phase-.23))*drive-(s>0?crouch*.93:0)
+      panel.rotation.z=s*.109*bob*drive+.027*Math.sin(3*time)
     }
-    for(const {s,thigh,knee,ankle,arm,elbow,fingers,elbowMark} of this.limbs){
-      const stride=bob*s*walk
-      const lift=(walk*(.53+.78*run)+.52*t.pivot)*Math.max(0,Math.cos(t.stride)*s)
-      thigh.rotation.set(-stride*strideAngle-crouch-.37*lift,0,s*(.106+low*.19))
-      knee.rotation.x=2*crouch+lift
-      ankle.rotation.x=-thigh.rotation.x-knee.rotation.x
-      arm.rotation.set(stride*(.46+.37*run)-.12,0,s*(.18+run*.17+drawBack*.8+stagger*.32))
-      elbow.rotation.x=-.16-1.17*run-.88*drawBack
-      fingers.rotation.x=-.34-.57*run
+    for(const {s,thigh,knee,ankle,arm,elbow,palm,fingers,elbowMark} of this.limbs){
+      // A step starts at heel strike. During stance the ankle travels
+      // backwards by the distance the root advances, then toes off and
+      // swings forward. Solve the two bones to that ankle, not vice versa.
+      const cycle=(phase/(2*Math.PI)-s*.25+1)%1
+      const swing=clamp((cycle-stance)/(1-stance))
+      const arc=Math.sin(Math.PI*swing)
+      const pivot=t.pivot*Math.max(0,Math.cos(phase)*s)
+      const advance=cycle<stance?1-2*cycle/stance:2*smooth(swing)-1
+      const forward=travel*advance-.33*run*arc
+      const roll=(.47+.61*run)*arc*(1-swing)*drive
+      const lift=arc*arc*(.51+.78*run)*drive+.32*pivot
+      const spread=s*(.066+low*.187-.018*drive)-shift*.19
+      const vertical=(pelvis-.342-lift-.79*Math.sin(roll))/Math.cos(spread)
+      const distance=clamp(Math.hypot(vertical,forward),.18,4.55)
+      const flex=Math.acos(clamp((distance**2-2.36**2-2.19**2)/(2*2.36*2.19),-1,1))
+      const angle=-Math.atan2(forward,vertical)-Math.atan2(2.19*Math.sin(flex),2.36+2.19*Math.cos(flex))
+      thigh.rotation.set(angle,0,spread,'ZXY')
+      knee.rotation.x=flex
+      ankle.rotation.set(roll-angle-flex,s*(.08+.18*pivot),-spread,'XZY')
+      const stride=Math.sin(phase-.162)*s*drive
+      const raise=sweep?(s===t.hand?1.39:.35):.76
+      arm.rotation.set(stride*(.44+.37*run)-.064+.035*breath+(sweep&&s!==t.hand?.52*reach:0),0,
+        s*(.158+.109*run+drawBack*raise+stagger*.32+.22*low))
+      elbow.rotation.set(-.22-.95*run-.77*drawBack-.1*stride,0,-s*.063)
+      palm.rotation.set(-.109*s*Math.cos(phase-.44)*drive,-s*(1.03-.31*run)*(1-reach),0)
+      fingers.rotation.x=-.344-1.03*run+.069*breath
+      arm.scale.y=1
       if(elbowMark?.cut){
         arm.rotation.set(.07+.05*bob,0,s*.15)
-        arm.scale.y=1
         elbow.rotation.x=-.06
         fingers.rotation.x=-.12
       }else if(grab&&s===t.hand){
-        // Aim the reaching arm in shoulder space, including the forward crouch.
+        // Bend the elbow out from the ribcage. A sweep follows through
+        // across the lane after the palm has passed the committed point.
         const target=this.spine.worldToLocal(aim.copy(a.aim)).sub(arm.position)
-        const length=target.length()
-        arm.quaternion.slerp(this.reachRotation.setFromUnitVectors(down,target.normalize()),reach)
-        elbow.rotation.x=lerp(elbow.rotation.x,0,reach)
-        arm.scale.y=lerp(1,clamp(length/3.65,.7,1.42),reach)
-        fingers.rotation.x=wind<1?-.12:-1.36
-      }else arm.scale.y=1
+        if(sweep)target.x-=s*1.62*smooth(release*3)
+        const length=target.length(),d=clamp(length,.32,3.72)
+        target.normalize()
+        const along=(d*d+1.75**2-1.97**2)/(2*d)
+        const pole=this.pole.set(s,-.46,-.89)
+        pole.addScaledVector(target,-pole.dot(target)).normalize()
+        pole.multiplyScalar(Math.sqrt(Math.max(0,1.75**2-along**2))).addScaledVector(target,along)
+        const lower=target.multiplyScalar(d).sub(pole).normalize()
+        const rotation=this.reachRotation.setFromUnitVectors(down,pole.normalize())
+        arm.quaternion.slerp(rotation,reach)
+        rotation.invert().multiply(this.foreRotation.setFromUnitVectors(down,lower))
+        elbow.quaternion.slerp(rotation,reach)
+        arm.scale.y=lerp(1,clamp(length/3.72,1,1.42),reach)
+        fingers.rotation.x=lerp(fingers.rotation.x,-.106-1.21*smooth((a.age-a.windup+.048)/.125),reach)
+      }
     }
     this.updateNeck()
     if(this.joints.length){
@@ -442,6 +450,8 @@ export class TitanBody {
     this.back.set(0,0,-1).transformDirection(m)
     this.up.set(0,1,0).transformDirection(m)
   }
+  pole=v()
+  foreRotation=new T.Quaternion()
   reachRotation=new T.Quaternion()
 }
 
@@ -450,17 +460,38 @@ export class TitanView {
   constructor(scene,t){
     this.group=new T.Group()
     scene.add(this.group)
-    const material=this.material=new T.MeshLambertMaterial({flatShading:true})
+    const materials=this.materials={}
+    const textures=giantSurfaces()
     for(const [shape,list] of Object.entries(t.body.parts)){
-      const mesh=new T.InstancedMesh(shapes[shape],material,list.length)
+      const finish=shape==='round'||shape==='box'||shape==='tooth'?'plain':shape==='lock'?'hair':
+        ['flap','sash','wrap','band','breeches'].includes(shape)?'cloth':'skin'
+      const material=materials[finish]??=lit(new T.MeshLambertMaterial({
+        vertexColors:finish!=='plain',...textures[finish]
+      }),'actor')
+      // Only the skin and polish masks vary per instance.
+      const base=shapes[shape],geometry=new T.BufferGeometry()
+      geometry.index=base.index
+      geometry.attributes={...base.attributes}
+      if(shape==='skull'){
+        for(const key of ['position','normal'])
+          geometry.setAttribute(key,base.attributes[key].clone().setUsage(T.DynamicDrawUsage))
+      }
+      geometry.setAttribute('finish',new T.InstancedBufferAttribute(
+        new Float32Array(list.flatMap(part=>[part.scatter,shape==='band'?.46:part.scatter?.048:0])),2))
+      const mesh=new T.InstancedMesh(geometry,material,list.length)
       mesh.frustumCulled=false
       mesh.receiveShadow=true
       this.group.add(mesh)
       this.batches.push({mesh,shape})
     }
-    this.shadow=new T.Mesh(shadowShape,new T.MeshBasicMaterial({color:0x201a2e,transparent:true,depthWrite:false}))
+    this.shadow=new T.Mesh(shadowShape,contactShadow(0x201a2e))
     this.shadow.rotation.x=-Math.PI/2
     this.group.add(this.shadow)
+    this.feet=t.body.limbs.map(()=>{
+      const foot=new T.Mesh(shadowShape,contactShadow(0x201a2e))
+      this.group.add(foot)
+      return foot
+    })
   }
 
   update(t,cam,pilot,enabled,capturing=false){
@@ -468,27 +499,39 @@ export class TitanView {
     const visible=enabled&&p.distanceToSquared(cam.position)<260**2
     this.shadow.visible=visible
     for(const {mesh} of this.batches)mesh.visible=visible
+    for(const foot of this.feet)foot.visible=visible&&d<.65
     if(!visible)return
     const scale=t.body.root.scale.x
     const spread=smooth((d-.22)/.62)
     const base=t.body.hips.getWorldPosition(this.shadow.position).setY(.135)
     this.shadow.rotation.set(-Math.PI/2,t.body.root.rotation.y,0,'YXZ')
-    this.shadow.scale.set(2*scale,(1.54+3.35*spread)*scale,1)
-    this.shadow.material.opacity=.32-.11*spread
+    this.shadow.scale.set(2.4*scale,(2.3+4.8*spread)*scale,1)
+    this.shadow.material.opacity=.37+.06*spread
+    for(let i=0;i<this.feet.length&&d<.65;i++){
+      const foot=this.feet[i],ankle=t.body.limbs[i].ankle
+      foot.position.set(0,0,.33).applyMatrix4(ankle.matrixWorld)
+      foot.material.opacity=.7*clamp(1.3-foot.position.y/scale)*(1-spread)
+      foot.position.y=.141
+      foot.rotation.copy(this.shadow.rotation)
+      foot.scale.set(.66*scale,1.03*scale,1)
+    }
     // Let the pilot stay visible if the camera passes through a giant.
     const view=aim.subVectors(cam.position,pilot)
     const u=clamp(((base.x-pilot.x)*view.x+(base.z-pilot.z)*view.z)/Math.max(.001,view.x**2+view.z**2))
     // A Titan directly ahead of the pilot can be within the fade radius
     // at blade contact. Fade only when it lies toward the camera.
     const occluded=!capturing&&u>0&&pilot.y+view.y*u<h*(1-.79*spread)&&Math.hypot(base.x-pilot.x-u*view.x,base.z-pilot.z-u*view.z)<h*.14
-    this.material.transparent=occluded
-    this.material.opacity=occluded?.19:1
-    this.material.depthWrite=!occluded
+    for(const material of Object.values(this.materials)){
+      material.transparent=occluded
+      material.opacity=occluded?.19:1
+      material.depthWrite=!occluded
+    }
     // A settled body keeps its instance buffers until the next round.
     if(this.resting===t)return
     this.resting=d===1?t:null
     t.body.root.updateMatrixWorld()
     for(const {mesh,shape} of this.batches){
+      if(shape==='skull')flexJaw(mesh.geometry,t.body.jaw)
       const list=t.body.parts[shape]
       for(let i=0;i<list.length;i++){
         const {node,color}=list[i]

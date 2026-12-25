@@ -1,6 +1,6 @@
 import {Ray} from 'three'
 import {clamp,damp,smooth,v} from './math.js'
-import {TitanBody,LANDING} from './titans.js'
+import {TitanBody,LANDING,strideLength} from './titans.js'
 import {Capture} from './capture.js'
 
 export const DEFAULT_TURN_TIME=4
@@ -30,7 +30,7 @@ function titan(spec,index){
   const body=new TitanBody(spec.kind)
   const t={...spec,body,pos:v(spec.x,0,spec.z),radius:spec.height*.16,hp:HEALTH+body.joints.length,
     mobility:1,bend:0,
-    yaw:0,stride:index*1.7,speed:0,pivot:0,returning:false,
+    yaw:0,lookYaw:0,scanAt:.26+.149*index,stride:index*1.7,speed:0,pivot:0,returning:false,
     chasing:false,memory:0,lastSeen:v(),velocity:v(),trail:[],attack:null,cooldown:0,flash:0,fall:0,hand:1}
   t.marks=[...body.joints,{part:'nape',node:body.neck,point:body.nape,radius:0}]
   for(const mark of t.marks){
@@ -141,8 +141,10 @@ function walk(t,target,world,others,dt,turnTime=DEFAULT_TURN_TIME){
   // Turn along the shortest arc at a fixed angular speed. Wait for the
   // feet to face the chase before accelerating, so a pass buys real time.
   const angle=Math.atan2(dx,dz)-t.yaw,limit=Math.PI*dt*t.mobility/(turnTime*(t.boss?3:1))
-  const rotation=dist>.1?clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-limit,limit):0
+  const turn=dist>.1?Math.atan2(Math.sin(angle),Math.cos(angle)):0
+  const rotation=clamp(turn,-limit,limit)
   t.yaw+=rotation
+  t.lookYaw=damp(t.lookYaw,clamp(turn,-.63,.63),6,dt)
   const facing=(dx*Math.sin(t.yaw)+dz*Math.cos(t.yaw))/Math.max(.001,dist)
   const advance=Math.min(Math.max(0,dist-gap),dt*(hunting?t.run:t.run*.145)*t.mobility*clamp((facing-.5)*2))
   const x=p.x,z=p.z
@@ -152,7 +154,7 @@ function walk(t,target,world,others,dt,turnTime=DEFAULT_TURN_TIME){
   t.speed=damp(t.speed,travel/dt,12,dt)
   // Take short steps while pivoting in place, then blend into the run.
   t.pivot=damp(t.pivot,clamp(Math.abs(rotation)/dt)*(1-clamp(t.speed/2)),16,dt)
-  t.stride+=travel*2*Math.PI/(t.height*(t.boss?.43:hunting?1.04:.74))+dt*t.pivot*(t.boss?2:7)
+  t.stride+=travel*2*Math.PI/(t.height*.1*strideLength(t))+dt*t.pivot*(t.boss?2:7)
 }
 
 // Lead lateral flight briefly. Limit the offset so the Titan still closes
@@ -194,10 +196,12 @@ export class Combat {
   relative=v()
   future=v()
   screen=v()
-  constructor(roster=patrols){
+  constructor(roster=patrols,evacuation=null){
+    this.evacuation=evacuation
     this.reset(roster)
   }
   reset(roster=this.roster){
+    this.evacuation?.reset()
     this.roster=roster
     this.titans=this.roster.map(titan)
     this.time=0
@@ -423,6 +427,7 @@ export class Combat {
   step(f,dt){
     if(!f.settings.titans||this.defeated)return
     this.time+=dt
+    this.evacuation?.step(dt)
     this.delay=Math.max(0,this.delay-dt)
     if(this.slash){
       this.slash.age+=dt
@@ -454,6 +459,14 @@ export class Combat {
         t.lastSeen.copy(p)
         t.memory=MEMORY
       }else t.memory=Math.max(0,t.memory-dt)
+      if(this.evacuation&&!t.attack&&this.time>=t.scanAt){
+        t.scanAt=this.time+.12
+        this.evacuation.consider(t,f.world,p)
+      }
+      if(t.attack?.victim){
+        this.evacuation.sweep(t,f.world,dt)
+        continue
+      }
       if(t.attack){
         this.resolveAttack(f,t,dt)
         if(this.defeated)return

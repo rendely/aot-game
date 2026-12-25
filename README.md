@@ -6,13 +6,35 @@ A desktop, third-person ODM flight and combat game. The pilot, Titans, gear, bui
 
 Open **index.html** directly in a desktop browser with WebGL 2. Click **Start flight** to capture the mouse. The complete game is embedded in that file and runs offline.
 
+### Graphics
+
+Choose **Flight tuning → Graphics** before starting or from the pause menu. The choice is saved locally. Start with **Balanced** on an M1 Mac.
+
+| Preset | 3D pixel limit | Shadow map width | Water reflections |
+| --- | ---: | ---: | --- |
+| Performance | 1.2 million | 2,048 | Sky only |
+| Balanced (default) | 2.1 million | 3,072 | 384 px wide nearby |
+| High | 3.6 million | 4,096 | 640 px wide nearby |
+
+Balanced reduces 3D resolution in steps if frame times stay high during play. It restores detail after a longer stretch of smooth frames. Performance uses simpler shading on buildings and streets, fewer shadow samples and distance fog. Balanced and High add normal maps, roughness highlights and height fog. The HUD and physics use the same settings at every quality level.
+
+With **Camera roll, speed zoom & trails** enabled, the pilot vents blue-white exhaust on a boost or dive and hotter gold jets during a locked **F** attack. On Balanced and High, heat bends the air behind the nozzles, the edges of the view blur toward the target and a pressure wave rolls out from the cut. Turn off **Jet heat shimmer & strike distortion** to keep the plumes and disable the lens effects. Performance skips those effects automatically.
+
+Fly low along **Grand Avenue** to see the lamps and reflecting pools. In **Kestrel Heights**, press **2** and follow the bridges to Bastion’s reflecting pool. The water is decorative and you can still run, land and hook there. Press **3** to see the evening light across the roof tiles.
+
+### The north gate
+
+With **Titans on**, follow the townspeople along Grand Avenue toward the twin towers in the north wall. Six routes feed into the avenue in both districts. The crowd runs through the arch and out onto the road beyond the wall. The pilot’s flight boundary remains inside the gate.
+
+Giants wind up for a low sweep when a runner crosses in front of them. Nearby townspeople scatter, and a runner who gets clear can escape. A sweep aimed at the crowd cannot capture you. A giant already pursuing you at close range prioritizes you. Press **R** to restart the evacuation and the patrols together.
+
 ### Fighting Titans
 
-Six human giants in loincloths patrol each district. Cinder wears red, the broad, bearded Slate wears blue, and Ivory, the fastest, wears green. They sprint to intercept you when they have a clear view within **80 meters**. Duck behind a building or bridge and change direction. They pursue your last visible position for another 2.6 seconds.
+Six giants in woven wraps patrol each district. Cinder wears red, the broad, bearded Slate wears blue, and Ivory, the fastest, wears green. They sprint to intercept you when they have a clear view within **80 meters**. Duck behind a building or bridge and change direction. They pursue your last visible position for another 2.6 seconds.
 
 **Bastion guards the main square in Kestrel Heights.** Press **2** and follow the East Viaduct past both bridges to find this seventh, silver-haired Titan. At 75 meters, Bastion stands about three times as tall as the surrounding houses. It pursues you at 3 m/s and takes three times as long to turn as the street patrols.
 
-Cut the four gold bands in any order using **F**. The first knee cut halves Bastion’s walking and turning speed. The second stops both. Each elbow cut disables that arm’s grab. The upper-right display tracks your cuts. When all four are checked, get behind Bastion for the killing blow.
+Cut the four gold bands in any order using **F**. The first knee cut halves Bastion’s walking and turning speed. The second stops both. Each elbow cut disables that arm’s grab. Each band turns red when cut. When all four are red, get behind Bastion for the killing blow.
 
 Fly behind a Titan and aim the center ring near the gold mark just below its hairline. The strike targeting area is twice the visible ring's diameter. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. The pilot automatically slashes on contact and peels away. You can let go of F immediately.
 
@@ -20,7 +42,7 @@ The ring works with Aim assist on or off, in both Flow and Classic. You need a v
 
 **Bullet time** slows the world during a locked strike, reaching 22% speed at contact and easing back to full speed through the follow-through. It works on both napes and Bastion’s joint bands. Free swings stay at normal speed. You can turn off **Bullet time on locked strikes** in Flight tuning.
 
-**One clean slash to an exposed nape kills a Titan.** Blood erupts from the cut as the Titan buckles and falls to the street. The body stays there until you restart the route or reset the Titans. Fallen Titans cannot attack or take new hooks.
+**One clean slash to an exposed nape kills a Titan.** The spray follows the blade, then the wound as the Titan falls. Splatter on streets, walls and roofs fades over six seconds. The body stays there until you restart the route or reset the Titans. Fallen Titans cannot attack or take new hooks.
 
 Off target, F still swings once without changing your flight path. Watch for **F SLASH** during a close pass. Your blade can reach the nape from about 2.6 meters away during the first 0.2 seconds of the swing. This cue anticipates your path, so a sharp turn can still lead to a miss. Both attacks cycle through three cuts. Allow 0.44 seconds between swings.
 
@@ -45,6 +67,10 @@ Run or fly through a teal canister under a floating diamond for a full refill. L
 From the starting roof, hold both mouse buttons to launch along the avenue. Release one hook to swing toward the other anchor. Release both to coast. Tap **Shift** to boost 60° above horizontal in the direction you face. Looking down, diving, swinging or releasing a hook never changes that angle. Your existing momentum still affects your path. In the air, only hooks and jets provide thrust. WASD works on solid ground.
 
 Aim either sight at the street, a building or a living Titan. A hook on a Titan stays attached to the moving body part. Defeating a Titan releases its cables.
+
+Each hook opens three claws on contact. With **Camera roll, speed zoom & trails** on, the cable uncoils on launch, pulls taut on contact and winds back toward the reel on release. Gold sparks mark the catch and a blue flash marks the release. For a closer look, lower **Grapple speed** to 150 m/s.
+
+Press **H** during flight or uncheck **Flight tuning → Show reticles** to hide both hook sights, anchor diamonds, the strike ring, weak-point marks and attack prompts. The game remembers your choice. Aim assist and locked strikes still work. Fuel, speed and incoming grab or bite warnings stay visible. To hide only the diamonds, leave reticles on and uncheck **Show anchor markers**.
 
 Tap **Shift** while grappling to switch each held hook to a swing. The cable stops reeling, goes slack as you move closer and catches you at full extension. Letting go of Shift cuts the jet but keeps the swing. Release and fire a hook again without Shift to restore its pull. Each hook works independently in both movement models.
 
@@ -76,10 +102,11 @@ A wall kick keeps your speed along the wall and redirects some of the impact int
 | R | Restart the current route |
 | Esc | Pause, release the cursor, and open the menu |
 | F | Boost and slash when the center ring turns gold. Otherwise slash in place. |
+| H | Show or hide all reticles |
 | M | Toggle sound |
 | Alt + Enter (Option + Enter on Mac) | Toggle fullscreen |
 
-By default, the sights aim 10° outward on each side and each grapple reaches 100 meters from the rig. White diamonds mark available anchors. A filled white diamond tracks each moving hook and turns gold on contact. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
+By default, the sights aim 10° outward on each side and each grapple reaches 100 meters from the rig. White diamonds mark available anchors. An open diamond tracks each distant hook and turns gold on contact. It fades as you approach so you can see the claws. If the browser declines mouse capture, move the cursor toward a screen edge to turn and back to center to stop.
 
 ## Try the new movement
 
@@ -123,16 +150,21 @@ Each hook starts its own curve when it connects, including after an automatic tr
 
 Run `npm ci` with Node.js 20 or newer. Use `npm run build` to regenerate the offline HTML after editing the source. Optionally, `npm start` builds and hosts it at [localhost](http://127.0.0.1:4173).
 
-Run `node --test` for the combat, movement, camera and collision suite. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive contains the current working files and `Updraft-history.bundle` for earlier commits. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the committed history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
+Run `node --test` for the combat, movement, camera, collision and graphics tests. The avenue replay holds both hooks for five seconds over 21 initial pitch angles on each map in each model, with physics at 120 Hz and camera updates at 60 Hz. The source archive contains the current working files and `Updraft-history.bundle` for earlier commits. Run `git clone Updraft-history.bundle Updraft` from the extracted folder to inspect the committed history in a fresh checkout. Commit `5ca058f` is the checkpoint before Flow.
 
 - `src/flight.js` handles cable selection, reeling, steering, gravity, ground movement and wall contact. The main loop steps physics at 120 Hz.
-- `src/combat.js` handles patrols, sight, timed attacks, sword contact and defeat. `src/stage.js` advances the world and capture clocks. `src/capture.js` directs the two character rigs and camera after a fatal hit. `src/titans.js` animates the four Titan designs. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
+- `src/combat.js` handles patrols, sight, timed attacks, sword contact and defeat. `src/stage.js` advances the world and capture clocks. `src/capture.js` directs the two character rigs and camera after a fatal hit. `src/anatomy.js` generates the meshes and texture maps. `src/titans.js` animates the four Titan designs. `src/evacuation.js` routes and renders the crowd and resolves sweeps. `src/blood.js` places hit effects on their moving bodies. Sword poses and trails live in `src/pilot.js`.
 - `src/rope.js` finds a sliding bend on the collision geometry and verifies both segments have a clear path.
 - `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.
 - `src/world.js` holds the spatial grid, roof geometry and ray intersections. The collision shapes cover buildings, towers and walls. Small details such as trees, chimney pots, flags and roof trim are decorative.
-- `src/city.js`, `surfaces.js`, `sky.js` and `pilot.js` construct the scene.
-- `src/view.js` handles the camera, projected lines, sights and impact effects. `src/audio.js` synthesizes the wind, reels, jets, blade sweeps and hits.
+- `src/city.js`, `surfaces.js`, `sky.js` and `pilot.js` construct the scene. Shared procedural maps contain normal, roughness and ambient occlusion detail. `src/relief.js` also bakes pavement occlusion from each district’s footprints.
+- `src/lighting.js` handles adaptive resolution, Fresnel highlights, analytic height fog, wrapped skin lighting and local glow. The latter two approximate subsurface scattering and bloom. The renderer uses ACES filmic tone mapping and caches filtered directional shadows. Moving characters use soft contact shadows.
+- `src/water.js` renders nearby facades, roofs, sky and Titans into one shared planar reflection. Distant pools use the sky. Ripples distort the reflection and animate the tiled caustics on all presets.
+- `src/exhaust.js` and `src/lens.js` sample the rendered scene on the GPU during boosts and strikes. The heat pass copies only the region around the jets. The strike pass runs before the HUD. Both share a noise texture with the vapor and mist in `src/particles.js`.
+- `src/impact.js` draws the spray and sparks along curved paths. `src/splatters.js` uses the same collision surfaces as the grapples and recycles a pool of 96 marks.
+- `src/grapples.js` draws the folding hooks and cables along the physics path. `src/impact.js` pools the flashes and sparks for catches and releases.
+- `src/view.js` handles the camera, sights and impact effects. `src/audio.js` synthesizes the wind, reels, jets, blade sweeps and hits.
 - `src/main.js` handles input, timing and the menu. The HTML and CSS source are in `src/shell.html` and `src/game.css`.
 
 Three.js is distributed under the MIT license included in the generated HTML.

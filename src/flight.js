@@ -277,6 +277,8 @@ export class Flight {
 
   detach(h,automatic=false){
     if(h.active){
+      // Capture the contact before retraction can move the tip on this tick.
+      if(h.caught)this.onHookContact?.(h,true)
       h.pinned=false
       h.last=h.object
       h.active=false
@@ -515,6 +517,7 @@ export class Flight {
       }
       if(!h.caught&&arrived){
         h.caught=true
+        this.onHookContact?.(h,false)
         if(h.swing)h.length=distance
         if(!h.swing&&this.grounded&&!this.roofHook&&settings.pull>0){
           vel.y=Math.max(vel.y,8.8*Math.min(1,settings.pull))

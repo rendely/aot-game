@@ -95,13 +95,14 @@ export function relief(key,n,pixels){
 
 // A small, single-channel light map for street contact. Each footprint
 // occludes nearby paving. No screen-space depth pass and no moving noise.
-export function streetOcclusion(world){
-  const n=1024,scale=n/568,data=new Uint8Array(n*n).fill(255)
-  const pixel=x=>x*scale+n/2
-  for(const b of world.around(0,0,284)){
+export function streetOcclusion(world,north=-284){
+  const n=1024,scale=n/568,depth=284-north,rows=Math.round(depth*scale)
+  const data=new Uint8Array(n*rows).fill(255)
+  for(const b of world.around(0,north+depth/2,depth/2)){
     if(b.bottom>0)continue
-    const left=pixel(b.x0),right=pixel(b.x1),back=pixel(b.z0),front=pixel(b.z1)
-    for(let j=Math.max(0,Math.floor(back-7));j<Math.min(n,front+7);j++){
+    const left=b.x0*scale+n/2,right=b.x1*scale+n/2
+    const back=(b.z0-north)*rows/depth,front=(b.z1-north)*rows/depth
+    for(let j=Math.max(0,Math.floor(back-7));j<Math.min(rows,front+7);j++){
       const dz=Math.max(0,back-j-.5,j+.5-front)
       for(let i=Math.max(0,Math.floor(left-7));i<Math.min(n,right+7);i++){
         const dx=Math.max(0,left-i-.5,i+.5-right)
@@ -110,7 +111,7 @@ export function streetOcclusion(world){
       }
     }
   }
-  const map=new T.DataTexture(data,n,n,T.RedFormat)
+  const map=new T.DataTexture(data,n,rows,T.RedFormat)
   map.magFilter=map.minFilter=T.LinearFilter
   map.channel=1
   map.needsUpdate=true

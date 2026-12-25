@@ -107,7 +107,7 @@ export function stage(canvas,heights,graphics='balanced'){
     },
     paint(f,t,dt,intro){
       if(combat.capture){
-        combat.capture.pose(pilot)
+        combat.capture.pose(pilot,cam)
         combat.capture.frame(cam,chase.pivot,f.settings.motion)
       }else{
         pilot.update(f,t,dt,intro,combat)

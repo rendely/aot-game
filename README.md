@@ -1,6 +1,6 @@
 # Updraft
 
-A desktop, third-person ODM flight and combat game. The pilot, Titans, gear, buildings, sky and sound effects are original and generated locally. **Flow** movement and **Kestrel Heights** are the defaults. Choose **Classic** and **Kestrel District** for the original grappling model and map. Both models have the same power jump.
+A desktop, third-person ODM flight and combat game. The pilot, Titans, gear, buildings and sky are generated locally. Original sound effects and music are embedded in the game. **Flow** movement and **Kestrel Heights** are the defaults. Choose **Classic** and **Kestrel District** for the original grappling model and map. Both models have the same power jump.
 
 ## Play
 
@@ -22,11 +22,25 @@ With **Camera roll, speed zoom & trails** enabled, the pilot vents blue-white ex
 
 Fly low along **Grand Avenue** to see the lamps and reflecting pools. In **Kestrel Heights**, press **2** and follow the bridges to Bastion’s reflecting pool. The water is decorative and you can still run, land and hook there. Press **3** to see the evening light across the roof tiles.
 
-### The north gate
+### Bellwater, the outer city
 
-With **Titans on**, follow the townspeople along Grand Avenue toward the twin towers in the north wall. Six routes feed into the avenue in both districts. The crowd runs through the arch and out onto the road beyond the wall. The pilot’s flight boundary remains inside the gate.
+Follow **Grand Avenue** to the twin towers in the north wall. Stay low through the arch or grapple over the wall anywhere along its length. Both Kestrel maps open into Bellwater, which extends another 320 meters beyond the gate. You can turn back without resetting your flight, gas or patrols.
 
-Giants wind up for a low sweep when a runner crosses in front of them. Nearby townspeople scatter, and a runner who gets clear can escape. A sweep aimed at the crowd cannot capture you. A giant already pursuing you at close range prioritizes you. Press **R** to restart the evacuation and the patrols together.
+Press **4**, **5** or **6** to start a fresh run on the wall. Face straight ahead and hold both hooks for the first catch. **R** retries that launch and **1** returns you to Grand Avenue.
+
+| Key | Route | Try this |
+| --- | --- | --- |
+| **4** | Bellwater Canal | Skim the center of the water under four stone bridges. Dive below 8 m before the third arch, then pull up between the two decks of the last crossing. |
+| **5** | Foundry | Thread the first two chimneys. Release the left hook to pass the next stack on its right, then switch sides as the gaps alternate. Catch the underside of a gantry to stay low. |
+| **6** | East Docks | Swing from the crane arms across the basin toward the striped lighthouse. Try a low return along the quays using the hanging cargo and the ships’ masts and spars. |
+
+Look for refills on bridge decks, gantries, crane tips and at street level. Like the reflecting pools, the canal and dock basin support landing, running and ground hooks.
+
+### The north gate evacuation
+
+With **Titans on**, six escape routes feed into Grand Avenue in both districts. The crowd runs through the arch to the first canal bridge. The giant patrols start on the Kestrel side of the wall.
+
+Giants wind up for a low sweep when a runner crosses in front of them. Nearby townspeople scatter, and a runner who gets clear can escape. Stay clear of the swinging arm. A giant already pursuing you at close range prioritizes you. Press **R** to restart the evacuation and the patrols together.
 
 ### Fighting Titans
 
@@ -34,9 +48,9 @@ Six giants in woven wraps patrol each district. Cinder wears red, the broad, bea
 
 **Bastion guards the main square in Kestrel Heights.** Press **2** and follow the East Viaduct past both bridges to find this seventh, silver-haired Titan. At 75 meters, Bastion stands about three times as tall as the surrounding houses. It pursues you at 3 m/s and takes three times as long to turn as the street patrols.
 
-Cut the four gold bands in any order using **F**. The first knee cut halves Bastion’s walking and turning speed. The second stops both. Each elbow cut disables that arm’s grab. Each band turns red when cut. When all four are red, get behind Bastion for the killing blow.
+Cut the four gold bands in any order using **F**. The first knee cut halves Bastion’s walking and turning speed. The second stops both. Each elbow cut stops that arm from reaching for you. Each band turns red when cut. When all four are red, get behind Bastion for the killing blow. Touching Bastion is still fatal until then.
 
-Fly behind a Titan and aim the center ring near the gold mark just below its hairline. The strike targeting area is twice the visible ring's diameter. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. The pilot automatically slashes on contact and peels away. You can let go of F immediately.
+Fly behind a Titan and aim the center ring near the gold mark just below its hairline. The strike targeting area is twice the visible ring's diameter. When the ring turns gold and shows **F STRIKE**, **tap F once**. Your hooks release and your jets drive you straight to the moving mark at 128 m/s. A killing slash carries you through the nape at 64 m/s. A band cut sends you clear of the limb for the next pass. You can let go of F immediately.
 
 The ring works with Aim assist on or off, in both Flow and Classic. You need a visible gold mark and a clear path from the pilot. Gravity, incoming momentum and held movement keys have no effect during the rush. A wall or low bridge can interrupt it.
 
@@ -48,13 +62,19 @@ Off target, F still swings once without changing your flight path. Watch for **F
 
 Watch for **BITE** near the face or **GRAB** down low and just above the head. The yellow line shows how long you have to get clear. Titans track you at first, then commit to the attack. Boost clear before the line fills.
 
-**A single grab or bite ends the run.** Grabs rotate through a crush, a throw and a bite across retries. A direct bite goes straight to the jaws. Press **R** at any point to skip the animation and restart. A brush against a Titan is safe. You slide along the body on contact, even when reeling toward an anchor behind it. Hold Space to kick off a hooked Titan.
+**Touching any living Titan triggers an immediate, fatal grab.** There’s no warning on contact, even from behind or while the Titan is recovering. Release your hooks or land your cut before you hit. Another Titan can intercept you during a locked strike.
+
+The camera follows the catch into a crush, a squeeze followed by a throw, or a bite. Blood sprays from the grip or jaws at impact, and the pilot goes limp. Press **R** at any point to skip the animation and restart.
 
 Use the **Titans** button on the start or pause menu for free flight. Turning Titans back on starts a fresh set of patrols.
 
 ### Sound
 
-Wind picks up above the rooftops, with occasional birds and a distant bell. Listen for Titan footsteps to gauge their direction and distance. The background fades during bullet time and captures. **M** mutes or restores all sound.
+**M** mutes all audio. **Flight tuning → Combat music** adjusts the score independently (default 70%, set to 0% for effects only). The game saves both settings. Audio starts when you launch.
+
+- Wind rises with speed, the winch responds to cable tension and the jets sustain while you boost or dive. A double click means the tank is empty. Below 25% gas, listen for a high metallic shimmer from a nearby ground refill.
+- Listen for footfalls, roars and the sharp inhale before a windup. Instant contact grabs have no windup. Walls muffle sounds and nearby buildings add reflections. A crowd cry marks an attack on fleeing residents. Falling giants kick up a crash of masonry when they land.
+- The orchestra fades in during pursuit. Drums join when the threat gets close. Warnings and hits briefly lower the background, and defeating Bastion leaves a beat of quiet.
 
 ### Gas
 
@@ -82,7 +102,7 @@ Tap **Space** on a street or roof for a short jump. At default gravity, a standi
 
 At speed, Space alone keeps your horizontal momentum and adds lift. Hold **WASD** at takeoff for a directional push with a lower arc. You can combine keys for diagonals. Tap up to 180 ms before contact or during the first 160 ms of a landing slide to carry your incoming speed. If you wait, the slide brakes to a stop.
 
-**Hold Space while grappling** to jump on contact with a street, wall, roof, bridge or hooked Titan. You can start holding it at any point in the approach. An underside contact pushes you down and away. Hooks on the surface you jump from release. A second hook on a different surface can stay attached.
+**Hold Space while grappling** to jump on contact with a street, wall, roof or bridge. You can start holding it at any point in the approach. An underside contact pushes you down and away. Hooks on the surface you jump from release. A second hook on a different surface can stay attached.
 
 Keep Space released and hold a grapple through touchdown on a street or roof to stop where you land. Release the last hook there to run, or tap **Space** to jump off. Release the grapple before landing for a normal slide.
 
@@ -98,7 +118,9 @@ A wall kick keeps your speed along the wall and redirects some of the impact int
 | Shift | Boost 60° above horizontal in both movement models |
 | C or Ctrl | Use downward jet thrust and suspend automatic reeling |
 | B | Switch between Flow and Classic in place |
-| 1 / 2 / 3 | Launch points in Kestrel Heights |
+| 1 | Grand Avenue in either district |
+| 2 / 3 | East Viaduct and West Ridge in Kestrel Heights |
+| 4 / 5 / 6 | Bellwater Canal, Foundry and East Docks in either district |
 | R | Restart the current route |
 | Esc | Pause, release the cursor, and open the menu |
 | F | Boost and slash when the center ring turns gold. Otherwise slash in place. |
@@ -158,13 +180,13 @@ Run `node --test` for the combat, movement, camera, collision and graphics tests
 - `src/jump.js` handles jump timing, momentum carry and wall kicks.
 - `src/flow.js` handles predictive transfers, assisted aim scoring, tension balancing, swing and jet response, corner clearance and momentum rewards.
 - `src/world.js` holds the spatial grid, roof geometry and ray intersections. The collision shapes cover buildings, towers and walls. Small details such as trees, chimney pots, flags and roof trim are decorative.
-- `src/city.js`, `surfaces.js`, `sky.js` and `pilot.js` construct the scene. Shared procedural maps contain normal, roughness and ambient occlusion detail. `src/relief.js` also bakes pavement occlusion from each district’s footprints.
+- `src/city.js` builds the inner city and perimeter. `src/bellwater.js` builds the outer city, its launch points and refill sites. `surfaces.js`, `sky.js` and `pilot.js` construct the rest of the scene. Shared procedural maps contain normal, roughness and ambient occlusion detail. `src/relief.js` also bakes pavement occlusion from each district’s footprints.
 - `src/lighting.js` handles adaptive resolution, Fresnel highlights, analytic height fog, wrapped skin lighting and local glow. The latter two approximate subsurface scattering and bloom. The renderer uses ACES filmic tone mapping and caches filtered directional shadows. Moving characters use soft contact shadows.
 - `src/water.js` renders nearby facades, roofs, sky and Titans into one shared planar reflection. Distant pools use the sky. Ripples distort the reflection and animate the tiled caustics on all presets.
 - `src/exhaust.js` and `src/lens.js` sample the rendered scene on the GPU during boosts and strikes. The heat pass copies only the region around the jets. The strike pass runs before the HUD. Both share a noise texture with the vapor and mist in `src/particles.js`.
 - `src/impact.js` draws the spray and sparks along curved paths. `src/splatters.js` uses the same collision surfaces as the grapples and recycles a pool of 96 marks.
 - `src/grapples.js` draws the folding hooks and cables along the physics path. `src/impact.js` pools the flashes and sparks for catches and releases.
-- `src/view.js` handles the camera, sights and impact effects. `src/audio.js` synthesizes the wind, reels, jets, blade sweeps and hits.
+- `src/view.js` handles the camera, sights and impact effects. `src/audio.js` manages Web Audio and procedural layers. `src/audio/` contains the mixer, acoustics and original Sound recordings edited into two MP3 banks. `effects.mp3` holds mono clips indexed by `cues.js`, including a 16-second drum loop. `pursuit.mp3` holds the 48-second stereo orchestral loop. Both run at 120 BPM. Keep the sync pulse at 40 ms outside the playable regions when editing. The build embeds both banks for offline use.
 - `src/main.js` handles input, timing and the menu. The HTML and CSS source are in `src/shell.html` and `src/game.css`.
 
 Three.js is distributed under the MIT license included in the generated HTML.

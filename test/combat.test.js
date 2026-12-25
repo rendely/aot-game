@@ -4,7 +4,7 @@ import {World} from '../src/world.js'
 import {buildCity,routes} from '../src/city.js'
 import {Flight} from '../src/flight.js'
 import {ChaseCamera} from '../src/view.js'
-import {Combat,patrols} from '../src/combat.js'
+import {Combat,heightsRoster,patrols} from '../src/combat.js'
 import {v} from '../src/math.js'
 
 const dt=1/120
@@ -337,7 +337,7 @@ for(const heights of [false,true]){
   })
 }
 
-test('a frontal double grapple on Grand Avenue cannot pass through the head for a nape cut',()=>{
+test('a frontal double grapple on Grand Avenue ends in a grab and releases both hooks',()=>{
   const camera=new ChaseCamera(),pilot={root:{},shadow:{}}
   const {world,f}=rig()
   buildCity(null,world,true)
@@ -361,7 +361,8 @@ test('a frontal double grapple on Grand Avenue cannot pass through the head for 
     assert.ok(f.pos.z>t.pos.z)
   }
   assert.equal(t.hp,1)
-  assert.ok(f.hooks.some(h=>h.caught))
+  assert.ok(c.defeated&&c.capture.t===t&&!c.capture.direct)
+  assert.ok(f.hooks.every(h=>!h.active))
 })
 
 test('a clear pass behind the neck still gives an early slash cue',()=>{
@@ -379,23 +380,48 @@ test('a clear pass behind the neck still gives an early slash cue',()=>{
   assert.equal(t.hp,0)
 })
 
-test('a long swing correction hits the body, slides along it and ignores fallen or disabled Titans',()=>{
-  for(const spec of patrols.slice(0,3)){
-    const {c,f,t}=rig(spec)
-    f.combat=c
-    for(const mode of ['live','disabled','fallen']){
+test('even a long swing correction into a living Titan is immediately fatal from either side',()=>{
+  for(const spec of [...patrols.slice(0,3),heightsRoster.at(-1)]){
+    for(const mode of ['front','rear','disabled','fallen']){
+      const {c,f,t,events}=rig(spec)
+      f.combat=c
       f.settings.titans=mode!=='disabled'
-      t.hp=mode==='fallen'?0:1
-      f.previous.set(0,t.height*.55,8)
-      f.pos.copy(f.previous).setZ(-8)
-      f.velocity.set(12,0,-68)
-      f.collideTitans()
-      if(mode==='live'){
-        assert.ok(f.pos.z>0)
-        assert.ok(f.velocity.z>-1)
-        assert.ok(f.velocity.x>10)
-      }else assert.equal(f.pos.z,-8)
+      if(mode==='fallen')t.hp=0
+      t.cooldown=1
+      const side=mode==='rear'?-1:1
+      f.previous.set(0,t.height*.55,16*side)
+      f.pos.copy(f.previous).setZ(-16*side)
+      f.velocity.set(12,0,-68*side)
+      const lethal=mode==='front'||mode==='rear'
+      assert.equal(f.collideTitans(),lethal)
+      assert.equal(c.defeated,lethal)
+      if(lethal){
+        assert.ok(f.pos.z*side>0)
+        assert.ok(c.capture.t===t&&c.capture.start.equals(f.rigPosition(v())))
+        assert.equal(f.velocity.length(),0)
+        assert.deepEqual(events,['grab'])
+      }else assert.equal(f.pos.z,-16*side)
     }
+  }
+})
+
+test('flying at an exposed nape requires a timely cut, even after all four bands are cut',()=>{
+  for(const spec of [patrols[0],heightsRoster.at(-1)])for(const swing of [false,true]){
+    const {f,t,c,events,run}=rig(spec)
+    f.combat=c
+    t.cooldown=1
+    for(const mark of t.body.joints)mark.cut=true
+    t.hp=1
+    t.mobility=0
+    atNape(f,t,4)
+    f.grounded=false
+    f.velocity.copy(t.body.back).multiplyScalar(-60)
+    if(swing)c.pressSlash(f)
+    run(14,true)
+    assert.equal(c.defeated,!swing)
+    assert.equal(t.hp,swing?0:1)
+    assert.equal(events.includes('grab'),!swing)
+    if(swing)assert.ok(f.velocity.z>50&&f.pos.z>0)
   }
 })
 

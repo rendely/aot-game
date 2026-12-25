@@ -120,7 +120,7 @@ export class Instruments {
     p.clearRect(0,0,this.w,this.h)
     const since=shot.age-shot.impact
     const pulse=motion&&since>=0?clamp(1-since/.27):0
-    this.vignette('#580d21',.34+.24*smooth(shot.age/shot.impact)+.41*pulse)
+    this.vignette('#580d21',.34*smooth(shot.age/.28)+.24*smooth(shot.age/shot.impact)+.41*pulse)
     if(pulse){
       p.fillStyle='rgba(154,26,24,'+pulse*.28+')'
       p.fillRect(0,0,this.w,this.h)

@@ -163,14 +163,15 @@ test('a street jump releases a slow shot that has not yet hit the floor',()=>{
   assert.ok(f.velocity.y>30)
 })
 
-test('a held jump kicks off the first body part touched on a hooked Titan',()=>{
-  const {f,c,h,events}=rig()
+test('holding Space cannot kick away from a living Titan on contact',()=>{
+  const {f,c,t,h,events}=rig()
   f.keys.add('KeyE')
   f.keys.add('Space')
-  for(let i=0;i<140&&!events.includes('jump');i++){
+  for(let i=0;i<140&&!c.defeated;i++){
     f.step(dt)
     c.step(f,dt)
   }
-  assert.ok(events.includes('jump'))
-  assert.ok(!h.active&&h.blocked&&f.velocity.y>20)
+  assert.ok(c.defeated&&c.capture.t===t&&!c.capture.direct)
+  assert.ok(!events.includes('jump'))
+  assert.ok(!h.active&&h.returning&&!f.velocity.length())
 })

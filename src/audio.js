@@ -1,6 +1,8 @@
 import {clamp} from './math.js'
+import {loadBanks} from './audio/bank.js'
+import {Mixer} from './audio/mixer.js'
 
-// All sound is generated locally. Only initialize after the launch gesture.
+// The synthesis layer also covers the first frames while the MP3s decode.
 export class AudioEngine {
   steps=new WeakMap()
   constructor(settings){this.settings=settings}
@@ -11,7 +13,15 @@ export class AudioEngine {
       const c=this.ctx=new Context()
       this.out=c.createGain()
       this.out.gain.value=0
-      this.out.connect(c.destination)
+      if(c.createDynamicsCompressor){
+        const limiter=c.createDynamicsCompressor()
+        limiter.threshold.value=-6
+        limiter.knee.value=4
+        limiter.ratio.value=12
+        limiter.attack.value=.003
+        limiter.release.value=.17
+        this.out.connect(limiter).connect(c.destination)
+      }else this.out.connect(c.destination)
       this.buffer=c.createBuffer(1,c.sampleRate*6,c.sampleRate)
       const data=this.buffer.getChannelData(0)
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
@@ -53,22 +63,32 @@ export class AudioEngine {
         src.start(0,side<0?1.2:3.8)
         return {filter,gain,side}
       })
+      const banks=loadBanks(c)
+      if(banks){
+        const score=banks.score.catch(err=>console.warn('Score unavailable',err))
+        this.ready=banks.effects.then(async bank=>{
+          this.mix=new Mixer(c,this.out,this.ambient,bank)
+          const music=await score
+          if(music)this.mix.score(music)
+        }).catch(err=>console.warn('Using synthesized effects',err))
+      }
     }
     this.ctx.resume().catch(()=>{})
   }
-  update(f,playing){
+  update(f,playing,supply){
     const c=this.ctx
     if(!c)return
     const flow=f.settings.flow
     const x=clamp(f.velocity.length()/50,0,flow?1.32:1)
     const load=flow?f.flow.tension:0
     this.reel.frequency.setTargetAtTime(320+load*1070+x*320,c.currentTime,.055)
-    this.reelGain.gain.setTargetAtTime(load*.22,c.currentTime,.04)
     this.out.gain.setTargetAtTime(playing&&this.settings.sound?.48:0,c.currentTime,.035)
     const rate=f.combat?.timeScale??1
+    const duck=this.mix?.update(f,playing&&this.settings.sound,supply,x,load,rate)??1
+    this.reelGain.gain.setTargetAtTime(load*(this.mix ? .032 : .22)*duck,c.currentTime,.04)
     this.wind.frequency.setTargetAtTime((320+1030*x+(f.boosting?690:0))*rate,c.currentTime,.065)
-    this.windGain.gain.setTargetAtTime(.075+.45*x*x+(f.boosting?.135:0),c.currentTime,.12)
-    this.ambient.gain.setTargetAtTime(f.combat?.defeated?.08:rate*(1-.36*x),c.currentTime,.09)
+    this.windGain.gain.setTargetAtTime((.075+.45*x*x+(f.boosting?.135:0))*(this.mix ? .21 : 1)*duck,c.currentTime,duck<1?.025:.12)
+    this.ambient.gain.setTargetAtTime(f.combat?.defeated?.08:rate*(1-.36*x)*duck,c.currentTime,duck<1?.02:.09)
     if(playing&&this.settings.sound&&!f.combat?.defeated)this.district(f,rate)
   }
   district(f,rate){
@@ -80,11 +100,11 @@ export class AudioEngine {
     }
     // Schedule from the current audio clock, never queue a backlog on pause.
     if(rate===1&&now>=this.birdsAt){
-      this.event('birds',Math.random()*2-1,.91+.18*Math.random(),this.ambient)
+      this.event('birds',Math.random()*2-1,.91+.18*Math.random())
       this.birdsAt=now+6+9*Math.random()
     }
     if(rate===1&&now>=this.bellAt){
-      this.event('bell',-.65,.82+.18*Math.random(),this.ambient)
+      this.event('bell',-.65,.82+.18*Math.random())
       this.bellAt=now+21+15*Math.random()
     }
     if(!f.settings.titans)return
@@ -97,12 +117,14 @@ export class AudioEngine {
       const volume=clamp(1-distance/(t.boss?145:82))**1.4*(t.boss?1.3:.45+.55*clamp(t.speed/t.run))
       if(volume<.04)continue
       const pan=((t.pos.x-f.pos.x)*f.right.x+(t.pos.z-f.pos.z)*f.right.z)/Math.max(distance,1)
-      this.event('step',pan,volume,this.ambient)
+      this.event('step',pan,volume,t)
     }
   }
-  event(key,side=0,power=1,bus=this.out){
+  event(key,side=0,power=1,target){
     const c=this.ctx
     if(!c||!this.settings.sound)return
+    if(this.mix?.event(key,side,power,target))return
+    const bus=key==='birds'||key==='bell'||key==='step'?this.ambient:this.out
     const play=(kind,a,b,duration,vol,delay=0,{attack=.009,body=0,pan=side*.55,endPan=pan}={})=>{
       const start=c.currentTime+delay,end=start+duration
       const noise=kind==='noise',amp=c.createGain()

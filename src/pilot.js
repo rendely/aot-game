@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { v, clamp, damp, turn, random, smooth } from './math.js'
+import { v, clamp, damp, lerp, turn, random, smooth } from './math.js'
 import {CUT_TIME,cutAcross} from './combat.js'
 import {RELEASE} from './capture.js'
 import {contactShadow,lit} from './lighting.js'
@@ -70,9 +70,14 @@ function cord(p,c,a,b,r){
   o.quaternion.setFromUnitVectors(v(0,1,0),dir.normalize())
   return o
 }
+function foldTank(pack,held){
+  const s=Math.sign(pack.position.x)
+  pack.position.x=s*(.311-.026*held)
+  pack.rotation.set(lerp(-.175,-Math.PI/2,held),s*.125*(1-held),-s*.12*(1-held))
+}
 function rig(parent,s,nozzles){
   const p=joint(parent,s*.311,.027,.007)
-  p.rotation.set(-.175,.125*s,-.12*s)
+  foldTank(p,0)
   box(p,ink,0,0,0,.205,.194,.742)
   box(p,steel,0,.081,0,.215,.061,.76)
   box(p,iron,0,-.077,0,.212,.057,.76)
@@ -226,7 +231,7 @@ function streamer(p,small){
   cloth.receiveShadow=true
   cloth.userData.deforming=true
   cloth.frustumCulled=false
-  return (time,flying,speed)=>{
+  return (time,flying,speed,rest=0)=>{
     const length=(small?.94:1.53)+speed*.003
     for(let i=0;i<=n;i++){
       const u=i/n
@@ -236,7 +241,8 @@ function streamer(p,small){
         attr.setXYZ(i*2+j,
           length*t*(1-.83*flying)+u*(.06*Math.sin(a)+.057*shape),
           (small?-.055:.024)+t*(small?-.29:-.017)+.115*Math.sin(a)*u+.067*shape*u-(j-.5)*(small?.081:.14)*(1-.25*u)-flying*u*.39,
-          (.21+.99*flying)*t*length+.13*Math.sin(1.24*a)*t+(j-.5)*.135*Math.sin(4*u-time*2))
+          lerp((.21+.99*flying)*t*length+.13*Math.sin(1.24*a)*t+(j-.5)*.135*Math.sin(4*u-time*2),
+            .15*t,rest))
       }
     }
     attr.needsUpdate=true
@@ -336,12 +342,17 @@ export class Pilot {
     scene.add(this.shadow)
   }
 
-  captured({t,age,impact,point,kind,time,world}){
+  captured({t,age,impact,landing,point,kind,time,world,direct,gripYaw=0,gripPitch=0}){
     const bite=kind==='bite',toss=kind==='throw',side=t.hand
-    const limp=smooth((age-impact)/.21)
-    const flail=(1-limp)*Math.sin(age*19)
-    const tumble=toss?clamp((age-RELEASE)/(impact-RELEASE)):0
-    this.root.visible=!bite||age<impact
+    const recoil=smooth((age-impact+.055)/.055)*(1-smooth((age-impact)/.11))
+    const limp=smooth((age-impact-.03)/.32)
+    const flail=(1-limp)*(1-recoil)*Math.sin(age*19)
+    const tumble=toss?clamp((age-RELEASE)/(landing-RELEASE)):0
+    const rest=smooth((tumble-.65)/.35)
+    const held=direct?0:smooth(age/.21)*(1-(bite?smooth((age-1.01)/.16):smooth(tumble/.4)))
+    // The belt canisters swing down beside the legs as the hand closes.
+    for(const port of this.ports)foldTank(port.parent,bite?smooth(age/.21):held)
+    this.root.visible=true
     const floor=world.floor(point),gap=point.y-floor
     this.shadow.visible=gap<5&&gap>=0
     if(this.shadow.visible){
@@ -352,25 +363,34 @@ export class Pilot {
     }
     this.sword(false)
     this.root.position.copy(point).y-=.94
-    this.root.rotation.y=t.yaw+Math.PI
+    this.root.rotation.y=t.yaw+Math.PI+side*.55*rest
     this.pivot.position.y=.94
-    this.pivot.rotation.set(-tumble*Math.PI*2,0,side*(bite?1.52*smooth(age/impact*1.48):
-      toss?-.46*Math.sin(age*4)*(1-tumble)+1.57*tumble:.14*flail+.32*limp))
-    this.hips.rotation.set(.14*flail,0,0)
-    this.chest.rotation.set(-.12-.49*limp,.19*flail,0)
-    this.head.rotation.set(.4-.98*limp,side*.38,0)
+    const tip=direct?smooth(age/impact*1.48):smooth((age-.87)/.25)
+    this.pivot.rotation.set(-gripPitch-tumble*Math.PI*1.5,gripYaw,side*(bite?-1.52*tip+.26*limp:
+      toss?-.46*Math.sin(age*4)*(1-tumble)+1.57*tumble:.14*flail+.32*limp),'XZY')
+    this.hips.rotation.set(.14*flail+.17*recoil,0,0)
+    // The belt stays pinned. The head and arms fall a little later than
+    // the torso, with the legs hanging over the other side of the jaw.
+    const sag=smooth((age-impact-.08)/.38)
+    this.chest.rotation.set(lerp(-.12+.31*recoil-(.49-.27*held)*limp,.21,rest),.19*flail,bite?-side*.88*limp:0)
+    this.head.rotation.set(lerp(.4+.23*recoil-.98*sag,-.27,rest),side*.38,bite?-side*.42*sag:0)
     for(const {shoulder,elbow,s} of this.arms){
-      shoulder.rotation.set(.36+s*.48*flail,0,s*(1.98+.39*s*flail-1.67*limp))
-      elbow.rotation.x=.18+.65*(1-limp)
+      const spread=s*(1.98+.39*s*flail+.22*recoil-1.67*sag+held*(.37+1.23*sag))+(bite?side*1.75*sag:0)
+      shoulder.rotation.set(lerp(.36+s*.48*flail,-.67,rest),0,lerp(spread,.75*s,rest))
+      elbow.rotation.x=lerp(.18+.65*(1-sag),-.24,rest)
     }
     for(const {hip,knee,s} of this.legs){
-      hip.rotation.set(.27*(1-limp)+s*.66*flail,0,s*(.38-.22*limp))
-      knee.rotation.x=-.16-(1-limp)*(.65+s*.47*flail)
+      hip.rotation.set(lerp(.27*(1-limp)+s*.66*flail,-.39+.045*s,rest),0,s*(.38-.22*limp)+(bite?side*.42*limp:0))
+      knee.rotation.x=lerp(-.16-(1-limp)*(.65+s*.47*flail),-.06,rest)
+      hip.rotation.x*=1-.88*held
+      hip.rotation.z*=1-.84*held
+      knee.rotation.x*=1-.78*held
     }
-    for(const ribbon of this.ribbons)ribbon(time+age,1-limp,25*tumble)
+    for(const ribbon of this.ribbons)ribbon(time+age,1-limp,25*tumble*(1-rest),rest)
   }
 
   update(f,t,dt,intro,combat){
+    for(const port of this.ports)foldTank(port.parent,0)
     const sp=f.velocity.length(), feet=f.pos
     const dash=combat?.dash,cut=dash||combat?.slash
     const phase=swingPhase(combat?.slash,dash)
@@ -398,7 +418,7 @@ export class Pilot {
     const tuck=Math.sin(Math.PI*progress)**2
     const flip=trick?.kind==='front'||trick?.kind==='back'
     const angle=trick?.kind==='front'||trick?.kind==='left'?-turnAngle:turnAngle
-    this.pivot.rotation.set(flip?angle:0,flip?0:angle,0)
+    this.pivot.rotation.set(flip?angle:0,flip?0:angle,0,'XYZ')
     this.pivot.position.y=.94+.009*Math.sin(t*2.5)+fly*.07+run*.047*Math.sin(2*f.runCycle)-f.landing*.18-.34*slide
     this.hips.rotation.set(-lean*.71+.22*slide-.09*grip,0,-f.bank*fly*.55-.12*slide)
     this.chest.rotation.x=-.09-lean*.25-run*.26-f.landing*.34

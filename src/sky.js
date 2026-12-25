@@ -2,6 +2,7 @@ import * as T from 'three'
 import { random, v } from './math.js'
 import {sun} from './lighting.js'
 import {noiseField} from './relief.js'
+import {LIMIT,NORTH} from './world.js'
 
 // A painted panorama, shared by the main camera and the pools. Resolve cloud
 // turbulence and the distant mountain silhouettes once, at startup.
@@ -97,13 +98,15 @@ export function makeSky(scene,renderer,profile){
   scene.fog=new T.FogExp2(0xa6c5e1,.004)
   scene.add(new T.HemisphereLight(0xc0dbff,0xe7ad95,1.65))
   const light=new T.DirectionalLight(0xffdb99,4.15)
-  light.position.copy(sun).multiplyScalar(580)
+  // Cover both cities with the same cached shadow pass.
+  light.target.position.z=(LIMIT+NORTH)/2
+  light.position.copy(sun).multiplyScalar(680).add(light.target.position)
   light.castShadow=true
-  Object.assign(light.shadow.camera,{left:-382,right:382,top:190,bottom:-128,near:120,far:1050})
+  Object.assign(light.shadow.camera,{left:-450,right:450,top:214,bottom:-132,near:100,far:1250})
   light.shadow.camera.updateProjectionMatrix()
   light.shadow.bias=-.00009
   light.shadow.normalBias=.14
-  scene.add(light)
+  scene.add(light,light.target)
   renderer.toneMapping=T.ACESFilmicToneMapping
   renderer.toneMappingExposure=1.05
   renderer.shadowMap.enabled=true

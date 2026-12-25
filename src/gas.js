@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {v,random} from './math.js'
 import {bloom} from './lighting.js'
-import {roofAt} from './world.js'
+import {gate,LIMIT,roofAt} from './world.js'
 
 export const DEFAULT_GAS=100
 export const STRIKE_GAS=5
@@ -28,7 +28,7 @@ export function stations(world){
       }
     }
   }
-  return spots.map(pos=>({pos,wait:0}))
+  return spots.concat(world.refillSites).map(pos=>({pos,wait:0}))
 }
 
 export class Refills {
@@ -42,6 +42,7 @@ export class Refills {
   }
   step(f,dt){
     const rig=f.rigPosition(f.origin)
+    const inGate=rig.z>=gate.exit&&rig.z<=-LIMIT
     let best=Infinity
     this.nearest=null
     for(const spot of this.spots){
@@ -54,6 +55,9 @@ export class Refills {
         f.sound.event('refill')
         this.nearest=null
       }else if(distance<best&&spot.pos.y<2){
+        // An empty tank means the pilot has to walk. Don't point them
+        // straight through the dividing wall to a closer supply.
+        if(!inGate&&(rig.z<gate.exit)!==(spot.pos.z<gate.exit))continue
         best=distance
         this.nearest=spot.pos
       }

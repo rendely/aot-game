@@ -3,6 +3,10 @@ import { v } from './math.js'
 export const spawn = v(0, 23, 96)
 export const LIMIT = 270
 export const gate = {halfWidth:8, spring:10, depth:10, get exit(){return -LIMIT-this.depth}}
+// The old north wall now divides the two cities. The flight boundary
+// runs down the centre of the outer ramparts, including above the roofs.
+export const NORTH = gate.exit-320
+export const bounds = {x0:-LIMIT-5,x1:LIMIT+5,z0:NORTH-5,z1:LIMIT+5}
 const SIZE = 24
 const cell = n => Math.floor(n/SIZE)
 const key = (x,z) => 256*x+z
@@ -15,6 +19,7 @@ export function roofAt(b,x,z) {
 // Normals face out. A sloped roof only adds two clipping planes to the box.
 export class World {
   cells = new Map()
+  refillSites = []
   stamp = 0
   scratch = []
   add(x,z,w,d,h,rise=0,axis=0,bottom=0) {

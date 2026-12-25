@@ -5,7 +5,7 @@ import {Mist,turbulence} from './particles.js'
 import {Impact,SHEETS} from './impact.js'
 import {Splatters} from './splatters.js'
 
-const SPLASH=36,JET=220,EMIT=.88,GRAVITY=32
+const SPLASH=36,JET=220,EMIT=.88,GRAVITY=32,CAPTURE_DROPS=56
 const colors=[0x850412,0xa50011,0xc00016,0x62000e,0xe20915].map(c=>new T.Color(c))
 const up=v(0,1,0)
 
@@ -75,6 +75,24 @@ function eruption(cut,rng){
   return {age:0,node,local:cut.local,previous:cut.point.clone(),along,drops,emit:radius?.15:EMIT}
 }
 
+// Two short fans escape either side of the jaw. A closing fist sends
+// narrower streams up between the fingers. No sword sparks or long jet.
+function captureBurst(shot,rng){
+  const bite=shot.kind==='bite',node=bite?shot.t.body.head:shot.limb.palm
+  const size=clamp(Math.sqrt(shot.t.height/18),.88,1.45)
+  const drops=[]
+  for(let i=0;i<CAPTURE_DROPS;i++){
+    const phase=clamp((i-16)/(CAPTURE_DROPS-16)),sheet=i<SHEETS
+    const angle=(bite?.05:.87)+(rng()-.5)*(sheet?.86:1.74)
+    const speed=(sheet?7+rng()*3:3+rng()*9)*(1-.47*phase)
+    const velocity=v((i%2?1:-1)*Math.cos(angle)*speed,Math.sin(angle)*speed+1,1+rng()*3)
+      .applyAxisAngle(up,shot.t.yaw).multiplyScalar(size)
+    drops.push({velocity,radius:(sheet?.044:.012)+rng()**2*.035*size,
+      launch:phase*.105,life:.28+rng()*.28,color:colors[Math.floor(rng()*colors.length)]})
+  }
+  return {age:0,node,local:node.worldToLocal(shot.point.clone()),previous:shot.point.clone(),drops,emit:0}
+}
+
 export class BloodSpray {
   bursts=[]
   rng=random(4601)
@@ -87,7 +105,7 @@ export class BloodSpray {
     this.impact=new Impact(scene)
     this.splatters=new Splatters(scene,turbulence())
     // Allow all four joint sprays to overlap the neck eruptions.
-    const mesh=this.mesh=new T.InstancedMesh(droplet(),wetSurface(),heightsRoster.length*(SPLASH+JET+1)+4*(SPLASH+1))
+    const mesh=this.mesh=new T.InstancedMesh(droplet(),wetSurface(),heightsRoster.length*(SPLASH+JET+1)+4*(SPLASH+1)+CAPTURE_DROPS)
     mesh.setColorAt(0,colors[0])
     mesh.instanceColor.setUsage(T.DynamicDrawUsage)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -103,26 +121,35 @@ export class BloodSpray {
       this.mist.clear()
       this.splatters.clear()
       this.last=null
+      this.captureAge=0
     }
     const {mesh,transform:m,velocity,source}=this
-    const cut=combat.slash
+    const shot=combat.capture,cut=combat.slash
+    // The world clock stops during the cutscene. Only advance once per
+    // change of capture time, even across pause, resize and skipped frames.
+    if(shot){
+      dt=shot.age-this.captureAge
+      this.captureAge=shot.age
+    }
+    const hit=shot||cut,hitAge=shot?shot.age-shot.impact:cut?.hitAge
     let fresh
-    if(cut?.point&&cut!==this.last){
-      fresh=eruption(cut,this.rng)
+    if(hit?.point&&hitAge>=0&&hit!==this.last){
+      fresh=shot?captureBurst(shot,this.rng):eruption(cut,this.rng)
       this.bursts.push(fresh)
-      this.last=cut
-      this.impact.start(cut,fresh.drops)
-      for(let i=0;i<24;i++){
+      this.last=hit
+      if(shot)this.impact.startSheets(shot.point,fresh.drops)
+      else this.impact.start(cut,fresh.drops)
+      for(let i=0;i<(shot?14:24);i++){
         velocity.copy(fresh.drops[i].velocity).multiplyScalar(.58+this.rng()*.47)
-        this.mist.add(cut.point,velocity,1.1+this.rng()*1.68,.24+this.rng()*.27,this.rng(),cut.hitAge-dt)
+        this.mist.add(hit.point,velocity,(1.1+this.rng()*1.68)*(shot?.6:1),.24+this.rng()*.27,this.rng(),hitAge-dt)
       }
     }
-    this.impact.update(cut,motion)
+    this.impact.update(hitAge??Infinity,!shot&&motion)
     mesh.count=0
     for(let i=this.bursts.length-1;i>=0;i--){
       const b=this.bursts[i]
       const start=b.age
-      b.age+=b===fresh?cut.hitAge:dt
+      b.age+=b===fresh?hitAge:dt
       const end=b.age
       source.copy(b.local).applyMatrix4(b.node.matrixWorld)
       if(end<b.emit){
@@ -138,7 +165,7 @@ export class BloodSpray {
         const age=end-drop.launch
         if(age<0)break
         if(drop.landed||age>=drop.life)continue
-        // Sample the falling neck at launch. After release the droplet
+        // Sample the moving source at launch. After release the droplet
         // follows its own ballistic arc, independent of the body.
         if(!drop.origin){
           const u=end>start?clamp((drop.launch-start)/(end-start)):1

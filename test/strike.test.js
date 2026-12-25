@@ -115,11 +115,27 @@ for(const flow of [true,false])test((flow?'Flow':'Classic')+' strikes once on co
   assert.equal(t.hp,0)
   assert.equal(c.hitPause,.05)
   assert.deepEqual(events.filter(e=>['dash','slash','strike','fall'].includes(e)),['dash','slash','strike','fall'])
+  assert.ok(f.velocity.dot(direction)>50)
+  assert.ok(Math.abs(f.velocity.y)<1e-7&&Math.abs(f.velocity.x)<1e-7)
   f.keys.clear()
-  const after=f.pos.clone()
   tick(12)
-  assert.ok(f.pos.distanceTo(after)>.5&&!f.boosting)
-  assert.ok(t.fall>0)
+  assert.ok(f.pos.z<t.pos.z-2&&!f.boosting)
+  assert.ok(t.fall>0&&!c.defeated)
+})
+
+test('a different Titan can grab the pilot during a locked strike',()=>{
+  const {f,combat:c,t,tick,events}=rig()
+  c.pressSlash(f)
+  assert.ok(c.dash?.t===t)
+  const blocker=new Combat([{...patrols[0],x:0,z:-22}]).titans[0]
+  c.titans.push(blocker)
+  tick(60)
+  assert.ok(c.defeated&&c.capture.t===blocker)
+  assert.ok(!c.dash&&!c.slash&&!f.boosting)
+  assert.equal(c.timeScale,1)
+  assert.equal(t.hp,1)
+  assert.equal(events.filter(e=>e==='grab').length,1)
+  assert.ok(!events.includes('strike'))
 })
 
 test('all three moving necks are tracked from above and below, even with fast turns',()=>{
@@ -140,6 +156,8 @@ test('all three moving necks are tracked from above and below, even with fast tu
     assert.ok(c.slash.point.equals(t.body.nape))
     assert.equal(c.slash.style,i)
     assert.ok(f.origin.clone().sub(t.body.nape).dot(t.body.back)>0)
+    assert.ok(f.velocity.dot(c.slash.direction)>50)
+    assert.ok(y===0?f.velocity.y>0:f.velocity.y<0)
   }
 })
 

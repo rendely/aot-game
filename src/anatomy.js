@@ -171,6 +171,27 @@ export const shapes={
       p.light-=.18*ridge(p.y+1.54,.041)+.15*ridge(p.y,.127)
       p.flush=.15*ridge(p.y,.25)
     }),
+  // Widen the heel of the hand into a shallow cup. Ridges on the back
+  // follow the four knuckles, with two folds across the palm.
+  palm:loft([[-.55,.164,.044,.021],[-.51,.24,.074,.014],[-.45,.277,.096,.003],
+    [-.36,.285,.105],[-.25,.273,.111],[-.15,.247,.12],[-.05,.195,.128],
+    [.04,.165,.126],[.105,.124,.098]],24,3,(p,c)=>{
+      const tendon=Math.cos(46*p.x)*ridge(p.y+.36,.17)
+      const fold=ridge(p.y+.4-.34*p.x*p.x,.022)+ridge(p.y+.26+.17*p.x,.019)
+      p.z+=c<0?.011*tendon:.32*p.x*p.x-.009*fold
+      p.light-=c<0?.07*tendon:.21*fold
+      p.flush=.18*ridge(p.y+.47,.083)
+    }),
+  // Each segment runs from its joint at y=0 to the next pivot at -1.
+  // The full rounded ends keep the knuckles joined at deep flexion.
+  digit:loft([[-1.26,.18,.19],[-1.19,.68,.71],[-1.04,.935,.963],[-.93,.982,1],
+    [-.81,.948,.936],[-.69,.926,.988,.044],[-.38,.952,1.016,.068],
+    [-.21,.965,.946],[-.12,1.01,.984],[.013,1.034,1.04],[.17,.866,.871],
+    [.28,.425,.393],[.295,.12,.12]],12,1,(p,c)=>{
+      const joint=ridge(p.y+.12,.15)+ridge(p.y+.93,.14)
+      p.flush=.145*joint
+      p.light-=.09*joint+(c>.25?.24:.13)*(ridge(p.y+.21,.048)+ridge(p.y+.81,.046))
+    }),
   foot:loft([[-.34,.24,.518,.266],[-.302,.315,.598,.269],[-.214,.333,.596,.26],
     [-.146,.30,.48,.193],[.01,.237,.301,.076],[.119,.211,.221,.025]],20,2,(p,c)=>{
       p.light-=.39*ridge(p.y+.35,.131)

@@ -1,5 +1,7 @@
 import {DEFAULT_GAS} from './gas.js'
-import {routes} from './city.js'
+import {routes as innerRoutes} from './city.js'
+import {outerRoutes} from './bellwater.js'
+import {gate,LIMIT} from './world.js'
 import {stage,tick} from './stage.js'
 import {quality} from './lighting.js'
 import {Flight,curveDefaults,curveKey,DEFAULT_GRAPPLE_RANGE,DEFAULT_GRAPPLE_ANGLE,DEFAULT_GRAPPLE_SPEED,DEFAULT_RELEASE_ANGLE} from './flight.js'
@@ -10,10 +12,11 @@ import {AudioEngine} from './audio.js'
 import {clamp} from './math.js'
 
 const $=id=>document.getElementById(id)
+const routes=[...innerRoutes,...outerRoutes]
 const defaults={...curveDefaults,graphics:'balanced',flow:true,heights:true,sensitivity:1.8,pull:1.65,grappleRange:DEFAULT_GRAPPLE_RANGE,
   grappleAngle:DEFAULT_GRAPPLE_ANGLE,grappleSpeed:DEFAULT_GRAPPLE_SPEED,releaseAngle:DEFAULT_RELEASE_ANGLE,
   boost:1.85,jumpBias:DEFAULT_JUMP_BIAS,wallRebound:DEFAULT_WALL_REBOUND,
-  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,reticles:true,markers:true,motion:true,distortion:true,bulletTime:true,tricks:true,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
+  gasCapacity:DEFAULT_GAS,gravity:1.6,assist:true,chain:false,reticles:true,markers:true,motion:true,distortion:true,bulletTime:true,tricks:true,music:70,sound:true,titans:true,turnTime:DEFAULT_TURN_TIME}
 const curveHints={
   constant:'Steady pull from the moment the hook lands.',
   burst:'Catch fast at 175% pull, then ease to 75% over 0.5 s.',
@@ -37,7 +40,8 @@ const fields=[
   ['assist','Aim assist'],['chain','Auto-chain hooks'],['reticles','Show reticles (H)'],
   ['markers','Show anchor markers'],['tricks','Aerial flips & spins'],
   ['bulletTime','Bullet time on locked strikes'],['motion','Camera roll, speed zoom & trails'],
-  ['distortion','Jet heat shimmer & strike distortion']
+  ['distortion','Jet heat shimmer & strike distortion'],
+  ['music','Combat music',0,100,1]
 ]
 const settings={...defaults}
 try{
@@ -90,7 +94,8 @@ function options(){
       input.setAttribute('aria-label',label)
       const update=()=>{
         const value=settings[key]
-        if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
+        if(key==='music')readout.textContent=value+'%'
+        else if(key==='jumpBias')readout.textContent=value+'% direction · '+(100-value)+'% up'
         else if(key==='wallRebound')readout.textContent=value+'%'
         else if(key==='gasCapacity')readout.textContent=value+' units'
         else if(key==='turnTime')readout.textContent=value.toFixed(1)+' s'
@@ -142,7 +147,7 @@ function init(){
   flight.onHookContact=game.hookContact
   const hud=new Instruments($('hud'))
   let playing=false,intro=true,locked=false,waiting=false,freeCursor=false
-  let route=0,dirty=true
+  let route=0,dirty=true,outer=false
   let animationTime=0,gameTime=0,accumulator=0,prev=performance.now(),timer
   const step=1/120
   const resize=()=>{
@@ -182,15 +187,19 @@ function init(){
     $('down').hidden=!combat.over
     if(!intro)$('start').querySelector('span').textContent=combat.defeated?'Restart route':'Resume flight'
   }
+  function locationLabel(){
+    $('districtName').textContent=outer?'Bellwater':settings.heights?'Kestrel Heights':'Kestrel District'
+  }
   function labels(){
     showCurve()
     $('flow').setAttribute('aria-pressed',String(settings.flow))
     $('classic').setAttribute('aria-pressed',String(!settings.flow))
     $('graphics').value=settings.graphics
     $('district').value=settings.heights?'heights':'original'
-    $('districtName').textContent=settings.heights?'Kestrel Heights':'Kestrel District'
+    locationLabel()
     $('mode').textContent=settings.flow?'Flow':'Classic'
     $('routeKeys').hidden=!settings.heights
+    $('avenueKey').hidden=settings.heights
     $('titans').setAttribute('aria-pressed',String(settings.titans))
     $('titans').textContent=settings.titans?'Titans on':'Titans off'
     $('cutHint').hidden=!settings.titans
@@ -208,6 +217,8 @@ function init(){
     combat.reset()
     showDefeat()
     flight.reset(routes[i].start)
+    outer=i>=innerRoutes.length
+    locationLabel()
     game.refills.reset()
     game.resetCamera(flight)
     accumulator=0
@@ -379,7 +390,11 @@ function init(){
     if(['Tab','Space','ControlLeft','ControlRight','KeyF'].includes(e.code))e.preventDefault()
     if(e.repeat)return
     if(e.code==='KeyR'){restart(route);return}
-    if(settings.heights&&/^Digit[123]$/.test(e.code)){restart(Number(e.code[5])-1);return}
+    if(/^Digit[1-6]$/.test(e.code)){
+      const i=Number(e.code[5])-1
+      if(settings.heights||i===0||i>=innerRoutes.length)restart(i)
+      return
+    }
     if(combat.defeated)return
     if(e.code==='KeyH'&&!e.ctrlKey){
       settings.reticles=!settings.reticles
@@ -390,6 +405,7 @@ function init(){
     }
     if(e.code==='KeyF'){combat.pressSlash(flight);return}
     if(e.code==='KeyB'){setModel(!settings.flow);return}
+    if(!flight.gas&&['ShiftLeft','ShiftRight','KeyC','ControlLeft','ControlRight'].includes(e.code))sound.event('empty')
     if(e.code==='Space')flight.jump=JUMP_BUFFER
     flight.keys.add(e.code)
   })
@@ -421,8 +437,17 @@ function init(){
       }
       gameTime+=dt
       showDefeat()
-      if(!combat.defeated)showGas()
-      sound.update(flight,!combat.over)
+      if(!combat.defeated){
+        showGas()
+        // Use both faces of the wall so turning in the arch won't
+        // repeatedly announce a crossing. Keep the current run intact.
+        if(outer?flight.pos.z>-LIMIT:flight.pos.z<gate.exit){
+          outer=!outer
+          locationLabel()
+          notice(outer?'Bellwater · Foundry west · Docks east':$('districtName').textContent)
+        }
+      }
+      sound.update(flight,!combat.over,game.refills.nearest)
     }
     const animate=(playing||intro)&&!combat.defeated
     if(animate)animationTime+=dt

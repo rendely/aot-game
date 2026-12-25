@@ -83,8 +83,10 @@ output{font-variant-numeric:tabular-nums;color:var(--gold)}
 #gasFill{height:100%;background:currentColor;transform-origin:left}
 #refillGuide{display:flex;gap:.55em;align-items:center;font-size:.85em;font-weight:650;margin-top:.36em}
 #bearing{font-size:1.45em;line-height:1;color:#44ffda}
-#down{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;background:radial-gradient(#09172966,#0b1023bd);text-shadow:0 2px 12px #07101f}
-#down strong{font-size:3.8em;font-weight:900;line-height:1;font-style:italic;text-transform:uppercase;letter-spacing:-.03em}
+#down{position:absolute;inset:0;display:grid;place-content:end start;justify-items:start;gap:.8em;padding:4.2vh 3vw;background:radial-gradient(ellipse at bottom left,#091729dc,transparent 54%);text-shadow:0 2px 12px #07101f}
+#down strong{font-size:min(3.2em,8vh,9vw);font-weight:900;line-height:1;font-style:italic;text-transform:uppercase;letter-spacing:-.03em}
+@keyframes defeat{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){#down{animation:defeat .24s ease-out}}
 #down div{padding:.9em 1.45em;font-weight:600;background:#0b1b2ded;border-top:.2em solid var(--gold)}
 #down kbd{margin-right:.4em;color:var(--gold)}
 #down kbd+kbd{margin-left:1.6em}

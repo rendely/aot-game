@@ -9,7 +9,7 @@ export const SIGHT=80, HEALTH=1, CUT_TIME=.36
 export const ATTACK_RADIUS=.0225
 // The invisible strike target has twice the diameter of the visible ring.
 export const STRIKE_RADIUS=ATTACK_RADIUS*2
-const DASH_SPEED=128, CUT_GAP=2.1
+const DASH_SPEED=128, CUT_GAP=2.1, EXIT_SPEED=64
 const FALL_TIME=1.85
 const REACH=2.65, ACTIVE=.20, RECOVERY=.44, BUFFER=.10
 const MEMORY=2.6
@@ -27,7 +27,7 @@ export const heightsRoster=[...patrols,
   {kind:'Bastion',boss:true,height:75,run:3,x:89.5,z:-22,end:-12}
 ]
 function titan(spec,index){
-  const body=new TitanBody(spec.kind)
+  const body=new TitanBody(spec.kind,spec.height)
   const t={...spec,body,pos:v(spec.x,0,spec.z),radius:spec.height*.16,hp:HEALTH+body.joints.length,
     mobility:1,bend:0,
     yaw:0,lookYaw:0,scanAt:.26+.149*index,stride:index*1.7,speed:0,pivot:0,returning:false,
@@ -60,7 +60,7 @@ function exposed(mark){
 }
 
 // A far-side elbow or knee can be hidden by the torso or the opposite limb.
-// Test the same posed capsules that keep the pilot outside the body.
+// Test the same posed capsules used for contact with the pilot.
 const sightRay=new Ray(),onRay=v()
 function visibleJoint(origin,mark){
   sightRay.origin.copy(origin)
@@ -311,7 +311,18 @@ export class Combat {
     // Leave room for the blade. A steep approach must finish within the
     // smaller Titan's vertical hit box. Compensate for a turning shoulder.
     const offset=this.relative.subVectors(p,point).clampLength(0,CUT_GAP+radius)
-    if(!radius){
+    if(radius){
+      // Approach the side of the band. Heading straight down a thigh or
+      // up a forearm would leave the pilot inside the still-living limb.
+      const axis=this.future
+      for(const bone of [mark.node.parent,mark.node]){
+        axis.set(0,bone===mark.node?-1:1,0).transformDirection(bone.matrixWorld)
+        if(offset.dot(axis)<=offset.length()*.4)continue
+        offset.addScaledVector(axis,-offset.dot(axis))
+        if(offset.lengthSq()<1e-6)offset.copy(back)
+        offset.setLength(CUT_GAP+radius)
+      }
+    }else{
       const height=Math.abs(offset.dot(up)),limit=Math.min(1.5,t.height*.095)
       if(height>limit)offset.multiplyScalar(limit/height)
       offset.addScaledVector(back,Math.max(0,.36-offset.dot(back)))
@@ -338,14 +349,17 @@ export class Combat {
     this.slash.boosted=true
     this.slash.slow=dash.slow
     this.strike(f,mark)
-    // A live joint needs a wider exit than a falling neck. Give the pilot
-    // room to turn and line up the next band outside the moving limbs.
-    cutAcross(this.slash.direction,style,f.velocity).setY(0).normalize().multiplyScalar(radius?7:11)
-    if(radius){
-      const away=this.relative.copy(back).setY(0).normalize()
-      if(away.dot(this.slash.normal)<0)away.negate()
-      f.velocity.addScaledVector(away,17).addScaledVector(this.slash.normal,5).y+=10
-    }else f.velocity.addScaledVector(back,5).y+=7
+    if(!t.hp){
+      // Carry the rush through the nape at flight speed, including the
+      // approach pitch. The blade style only changes the sweep of the sword.
+      f.velocity.copy(this.slash.direction).multiplyScalar(EXIT_SPEED)
+      return
+    }
+    // Bastion is still alive after a band cut. Clear the moving limb.
+    cutAcross(this.slash.direction,style,f.velocity).setY(0).normalize().multiplyScalar(7)
+    const away=this.relative.copy(back).setY(0).normalize()
+    if(away.dot(this.slash.normal)<0)away.negate()
+    f.velocity.addScaledVector(away,17).addScaledVector(this.slash.normal,5).y+=10
   }
 
   strike(f,mark){
@@ -368,6 +382,7 @@ export class Combat {
     f.sound.event('strike',Math.sign(cut.direction.dot(f.right)),cut.style)
     if(radius){
       mark.cut=true
+      mark.cutAt=this.time
       mark.trim.setHex(0x861b22)
       if(mark.part==='knee')t.mobility-=.5
       t.cooldown=1.25
@@ -378,7 +393,35 @@ export class Combat {
     t.speed=t.pivot=t.memory=0
     t.velocity.set(0,0,0)
     for(const h of f.hooks)if(h.active&&h.object===t)f.detach(h,true)
-    f.sound.event('fall')
+    f.sound.event('fall',0,1,t)
+  }
+
+  grabOnContact(f,t,p){
+    // Contact interrupts even a sweep, cooldown or stagger. Prefer the
+    // nearer arm, using the other one if that elbow has been cut.
+    const side=Math.sign((p.x-t.pos.x)*Math.cos(t.yaw)-(p.z-t.pos.z)*Math.sin(t.yaw))||t.hand
+    const arm=t.body.limbs.find(l=>l.s===side)
+    t.hand=arm.elbowMark?.cut?-side:side
+    t.attack={type:'grab',aim:p.clone(),age:.4,windup:.4,recovery:.21,resolved:true,contact:true}
+    this.startCapture(f,t,p)
+  }
+
+  startCapture(f,t,p){
+    this.defeated=true
+    const finish=t.attack.type==='bite'?'bite':['crush','throw','bite'][this.nextFinish++%3]
+    this.capture=new Capture(t,p,finish,this.time,f.world)
+    this.queued=false
+    this.promptMark=this.dash=this.slash=null
+    this.hitPause=0
+    for(const h of f.hooks)f.detach(h,true)
+    f.flow.reset()
+    f.leap.reset()
+    f.trick=null
+    f.boosting=f.diving=false
+    f.coyote=f.jump=f.slideBrake=0
+    f.velocity.set(0,0,0)
+    f.keys.clear()
+    f.sound.event(t.attack.type)
   }
 
   resolveAttack(f,t,dt){
@@ -401,20 +444,7 @@ export class Combat {
       if(a.aim.distanceTo(p)<(bite?3:2.9)&&
           p.y<t.height+2.75&&Math.hypot(p.x-t.pos.x,p.z-t.pos.z)<attackRange(t,p)+1.75&&
           t.chasing&&clearPath(f.world,this.closest.copy(t.pos).setY(p.y),p)){
-        this.defeated=true
-        const finish=bite?'bite':['crush','throw','bite'][this.nextFinish++%3]
-        this.capture=new Capture(t,p,finish,this.time,f.world)
-        this.queued=false
-        this.promptMark=this.dash=this.slash=null
-        for(const h of f.hooks)f.detach(h,true)
-        f.flow.reset()
-        f.leap.reset()
-        f.trick=null
-        f.boosting=f.diving=false
-        f.coyote=f.jump=f.slideBrake=0
-        f.velocity.set(0,0,0)
-        f.keys.clear()
-        f.sound.event(a.type)
+        this.startCapture(f,t,p)
         return
       }
     }
@@ -447,7 +477,7 @@ export class Combat {
           const previous=t.fall
           t.fall=Math.min(1,previous+dt/(t.boss?3.8:FALL_TIME))
           t.body.collapse(t)
-          if(previous<LANDING&&t.fall>=LANDING)f.sound.event('thud')
+          if(previous<LANDING&&t.fall>=LANDING)f.sound.event('thud',0,1,t)
         }
         continue
       }
@@ -464,7 +494,9 @@ export class Combat {
         this.evacuation.consider(t,f.world,p)
       }
       if(t.attack?.victim){
+        const hits=this.evacuation.hit
         this.evacuation.sweep(t,f.world,dt)
+        if(this.evacuation.hit>hits)f.sound?.event('crowd',0,1,t)
         continue
       }
       if(t.attack){
@@ -488,7 +520,7 @@ export class Combat {
         t.hand=hand
         const pace=t.boss?3:1
         t.attack={type:bite?'bite':'grab',aim:p.clone(),age:0,windup:(bite?.30:.40)*pace,recovery:.21*pace}
-        f.sound.event('warning',Math.sign(ray.subVectors(t.pos,p).dot(f.right)))
+        f.sound.event('warning',Math.sign(ray.subVectors(t.pos,p).dot(f.right)),1,t)
       }
     }
     for(const t of this.titans)if(t.hp)t.body.pose(t,p,this.time)

@@ -20,6 +20,108 @@ const down=v(0,-1,0),aim=v(),waist=v(0,.37,0),tint=new T.Color(),flash=new T.Col
 const shadowShape=new T.CircleGeometry(1,20)
 export const LANDING=.84
 
+// In anatomical position the palm faces +Z and the fingers point down.
+// The thumb and index are on the +X edge of the left hand (s=+1).
+function makeHand(elbow,s,scale,piece,skin,blush){
+  const wrist=joint(elbow,0,-1.585),palm=joint(wrist)
+  // Leave enough span for the pilot's equipment even on the smallest rig.
+  const span=Math.max(1.85,scale),fit=1-1.85/span
+  // Keep the sweep aim point in forearm units as the hand size varies.
+  const model=joint(palm),fingers=joint(palm,0,-.372,.041)
+  model.scale.setScalar(span/scale)
+  // A rounded heel keeps the thumb clear of the forearm as the wrist bends.
+  const heel=.184
+  model.position.y=-heel*span/scale
+  piece(model,'round',skin,0,.116,0,.181,.188,.133)
+  piece(model,'palm',skin)
+  const nail=new T.Color(skin).lerp(new T.Color(0xffdbbe),.23)
+  const joints=[wrist,palm]
+  function digit(x,y,z,a,b,c,r,flexion=null){
+    const isThumb=flexion===null
+    // Bastion has a broader palm relative to the finger lengths.
+    if(!isThumb){
+      const length=1-.18*fit*fit
+      a*=length
+      b*=length
+      c*=length
+    }
+    const base=joint(model,x,y,z),middle=joint(base,0,-a),tip=joint(middle,0,-b)
+    joints.push(base,middle,tip)
+    piece(base,'digit',skin,0,0,0,r,a,r*1.07)
+    piece(middle,'digit',skin,0,0,0,r*.965,b,r)
+    piece(tip,'digit',blush,0,0,0,r*.89,c,r*.92)
+    piece(tip,'round',nail,0,-c*.69,(isThumb?1:-1)*r*.87,r*.61,c*.37,r*.139)
+    return {base,middle,tip,flexion}
+  }
+  // Bone lengths, radius and maximum bend angles, index to pinky.
+  const digits=[
+    digit( s*.204,-.485,.018,.301,.255,.207,.068,[.876,1.17,1.07]),
+    digit( s*.068,-.503,.009,.312,.262,.216,.071,[.875,1.16,1.07]),
+    digit(-s*.069,-.49,.013,.299,.267,.201,.068,[.845,1.17,.99]),
+    digit(-s*.197,-.468,.025,.275,.239,.166,.062,[.98,1.09,.88])
+  ]
+  piece(model,'round',skin,s*.131,-.146,.04,.13,.183,.091,s*.34)
+  const thumb=digit(s*.124,-.068+.023*fit,.083,.279,.261,.237,.087)
+  function curl(close,opposition=0){
+    // The outer fingers lead, then the thumb locks across the index.
+    // A larger hand can fold further back beneath the same size belt.
+    for(let i=0;i<4;i++){
+      const {base,middle,tip,flexion}=digits[i]
+      const flex=smooth((close+.046*i)/.94)
+      const hook=smooth((close-.12+.04*i)/.88)
+      base.rotation.set(-lerp(.1+i*.042,flexion[0]+1.06*fit,flex),0,s*(1.5-i)*.093*(1-flex),'ZXY')
+      middle.rotation.x=-lerp(.17,flexion[1]+.13*fit,flex)
+      tip.rotation.x=-lerp(.09,flexion[2]-.11*fit,hook)
+    }
+    const lock=smooth((close-.28)/(.55+.055*fit))
+    const oppose=lerp(.74,2.38,opposition)
+    const spread=lerp(.87,.13,opposition)
+    thumb.base.rotation.set(-lerp(oppose,2.105+.31*fit,lock),s*.195*lock,s*lerp(spread,.13,lock),'XZY')
+    thumb.middle.rotation.x=lerp(.32,1.134+.49*fit,lock)
+    // Smaller hands need extra flexion to meet the curled middle finger.
+    thumb.tip.rotation.x=lerp(.23,.55+.18*fit+.15*(1-smooth(fit/.16)),lock)
+  }
+  // Solve backward from the belt. The knuckle row follows the pilot's
+  // roll, with the shoulders just above the index even on Bastion.
+  const arm=elbow.parent,axis=v(0,0,1),up=v(0,1,0),right=v(1,0,0),dir=v(),pole=v(),offset=v()
+  const orientation=new T.Quaternion(),upper=new T.Quaternion(),lower=new T.Quaternion()
+  // Work in the upright root frame. "Forward" in a crouched spine's
+  // frame points down through the street. Keep the catch ahead of the knees.
+  function pickup(p){
+    const low=1-smooth((p.y-1.7)/4)
+    p.x=s*Math.max(s*p.x,1.36)
+    p.z=Math.max(p.z,2.92+.71*low)
+    p.y=Math.max(p.y,.6*span/scale)
+    return p
+  }
+  const yaw=-s*1.44
+  function reach(center,{roll=0,weight=1,approach=1,clearance=0,turn=yaw,pitch=0,around=0}){
+    orientation.copy(arm.parent.quaternion).invert()
+      .multiply(upper.setFromAxisAngle(right,pitch))
+      .multiply(upper.setFromAxisAngle(axis,-roll))
+      .multiply(upper.setFromAxisAngle(up,turn))
+      .multiply(upper.setFromAxisAngle(axis,s*Math.PI/2))
+    offset.set(s*(.285*span-.35),-(.307+heel)*span,.118*span+.295+1.26*approach+clearance)
+    dir.subVectors(center,arm.position).addScaledVector(offset.applyQuaternion(orientation),-1/scale)
+    const length=dir.length(),a=1.75,b=1.585,d=clamp(length,a-b+.01,a+b)
+    dir.normalize()
+    // Bend the elbow down and out. At full extension only the arm
+    // lengthens. The wrist cancels that stretch before the palm rotates.
+    const along=(d*d+a*a-b*b)/(2*d)
+    pole.set(s*(1-around),-.8-2*around,-1).applyQuaternion(upper.copy(arm.parent.quaternion).invert())
+    pole.addScaledVector(dir,-pole.dot(dir)).normalize()
+    pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-along*along))).addScaledVector(dir,along)
+    lower.setFromUnitVectors(down,dir.multiplyScalar(d).sub(pole).normalize())
+    upper.setFromUnitVectors(down,pole.normalize())
+    arm.quaternion.slerp(upper,weight)
+    elbow.quaternion.slerp(upper.invert().multiply(lower),weight)
+    palm.quaternion.slerp(lower.invert().multiply(orientation),weight)
+    arm.scale.y=lerp(1,Math.max(1,length/(a+b)),weight)
+    wrist.scale.y=1/arm.scale.y
+  }
+  return {wrist,palm,model,fingers,digits,thumb,joints,curl,reach,span,pickup,yaw}
+}
+
 // Distance between two heel strikes of the same foot in rig coordinates.
 export function strideLength(t){
   return t.boss?4.3:lerp(7.4,10.4,smooth((t.speed/t.run-.145)/.855))
@@ -52,7 +154,6 @@ function fallSpace(t,world){
 // Keep a single skeleton for the simulation and the instanced renderer.
 // Hooks attach to the same articulated parts the player can see.
 const probe=new T.Mesh(),caster=new T.Raycaster(),hits=[],center=v()
-const bounds=new T.Sphere(),triangle=new T.Triangle(),closest=v()
 export class TitanBody {
   root=new T.Group()
   limbs=[]
@@ -61,7 +162,7 @@ export class TitanBody {
   nape=v()
   back=v()
   up=v()
-  constructor(kind){
+  constructor(kind,height=18){
     const parts=this.parts={}
     function piece(parent,shape,color,x=0,y=0,z=0,w=1,h=1,d=1,roll=0,pitch=0){
       const node=joint(parent,x,y,z)
@@ -176,18 +277,11 @@ export class TitanBody {
       piece(ankle,'foot',skin)
       for(let i=0;i<5;i++)ball(ankle,skin,(i-2)*s*.135,-.238,.834-i*.049,.095-i*.006,.114,.188-i*.014)
 
-      const arm=joint(spine,s*1.392*width,2.945),elbow=joint(arm,0,-1.75),palm=joint(elbow,0,-1.585)
+      const arm=joint(spine,s*1.392*width,2.945),elbow=joint(arm,0,-1.75)
       piece(arm,'upper',skin,0,0,0,width,1,width)
       piece(elbow,'forearm',skin,0,0,0,width,1,width)
-      ball(palm,skin,0,-.166,0,.31,.388,.203)
-      ball(palm,skin,-s*.277,-.267,.104,.121,.258,.132,-s*.413)
-      const fingers=joint(palm,0,-.372,.041)
-      for(let i=0;i<4;i++){
-        const x=(i-1.5)*.136,length=.222-.031*Math.abs(1-i)
-        ball(fingers,skin,x,-.117,0,.076,length,.083,x*.27)
-        ball(fingers,blush,x*1.1,-length-.119,.035,.068,.126,.068,x*.32,-.46)
-      }
-      const limb={s,thigh,knee,ankle,arm,elbow,palm,fingers}
+      const hand=makeHand(elbow,s,height/10,piece,skin,blush)
+      const limb={s,thigh,knee,ankle,arm,elbow,palm:hand.palm,fingers:hand.fingers,hand}
       this.limbs.push(limb)
       if(kind==='Bastion'){
         // Each band is attached to the same hinge as its strike point.
@@ -195,21 +289,28 @@ export class TitanBody {
           const size=r*width
           piece(node,'band',fold,0,0,0,size,.28,size)
           piece(node,'band',hem,0,0,0,size*1.03,.15,size*1.03)
-          const mark={part,s,node,point:v(),radius:size*1.03,cut:false,trim:parts.band.at(-1).color}
+          const mark={part,s,node,point:v(),radius:size*1.03,cut:false,cutAt:-Infinity,trim:parts.band.at(-1).color}
           this.joints.push(mark)
           if(part==='elbow')limb.elbowMark=mark
         }
       }
     }
     this.capsule(head,0,.53,1.17,.62)
-    this.capsule(spine,0,0,3.52,.62*width)
-    for(const {s,thigh,knee,arm,elbow} of this.limbs){
+    // Taper the neck and the joints so there is space for a blade
+    // between the pilot and the skin, even at Bastion's scale.
+    this.capsule(spine,0,0,3,.62*width)
+    this.capsule(spine,0,3.2,3.68,.4*width)
+    for(const {s,thigh,knee,ankle,arm,elbow,hand} of this.limbs){
       this.capsule(spine,s*.48*width,0,2.92,.61*width)
       this.capsule(spine,s*.94*width,2.32,2.97,.52*width)
-      this.capsule(thigh,0,0,-2.36,.5*width)
+      this.capsule(thigh,0,0,-1.9,.5*width)
       this.capsule(knee,0,0,-2.2,.36*width)
-      this.capsule(arm,0,0,-1.75,.46*width)
-      this.capsule(elbow,0,0,-1.75,.34*width)
+      this.capsule(ankle,0,-.15,-.15,.29,0,.66)
+      this.capsule(arm,0,0,-1.32,.46*width)
+      this.capsule(elbow,0,0,-1.59,.34*width)
+      // The hand can have a different scale from the arm. Use the same
+      // heel and palm dimensions that the player actually touches.
+      this.capsule(hand.model,0,.11,-.49,.28*hand.model.scale.x)
     }
     for(const {panel} of this.panels)panel.matrixAutoUpdate=true
     for(const list of Object.values(parts))for(const {node} of list)node.updateMatrix()
@@ -238,42 +339,11 @@ export class TitanBody {
     return limit
   }
 
-  // A line on a shoulder can pull the pilot into the chest or an arm
-  // before the hook itself is within reach. Only test nearby parts.
-  contact(point,radius,normal){
-    if(point.distanceToSquared(this.hips.getWorldPosition(center))>(this.root.scale.x*8)**2)return false
-    this.root.updateMatrixWorld()
-    let touched=false
-    for(const [shape,list] of Object.entries(this.parts)){
-      const g=shapes[shape],vertices=g.attributes.position
-      if(!g.boundingSphere)g.computeBoundingSphere()
-      for(const {node} of list){
-        const m=node.matrixWorld
-        if(bounds.copy(g.boundingSphere).applyMatrix4(m).distanceToPoint(point)>radius)continue
-        const count=g.index?g.index.count:vertices.count
-        for(let i=0;i<count;i+=3){
-          if(g.index)triangle.setFromAttributeAndIndices(vertices,g.index.getX(i),g.index.getX(i+1),g.index.getX(i+2))
-          else triangle.setFromAttributeAndIndices(vertices,i,i+1,i+2)
-          triangle.a.applyMatrix4(m)
-          triangle.b.applyMatrix4(m)
-          triangle.c.applyMatrix4(m)
-          triangle.closestPointToPoint(point,closest)
-          const gap=point.distanceTo(closest)
-          if(gap>radius)continue
-          radius=gap
-          triangle.getNormal(normal)
-          touched=true
-        }
-      }
-    }
-    return touched
-  }
-
   // Capsule axes follow the same joints as the visible body. Several
   // overlapping columns preserve shoulder width without a huge chest radius.
   colliders=[]
-  capsule(node,x,y,end,r,z=0){
-    this.colliders.push({node,from:v(x,y,z),to:v(x,end,z),r,a:v(),b:v()})
+  capsule(node,x,y,end,r,z=0,endZ=z){
+    this.colliders.push({node,from:v(x,y,z),to:v(x,end,endZ),r,a:v(),b:v()})
   }
 
   updateColliders(){
@@ -286,8 +356,8 @@ export class TitanBody {
 
   startFall(t,world){
     const joints=[this.spine,this.head,this.jaw,...this.panels.map(p=>p.panel)]
-    for(const {thigh,knee,ankle,arm,elbow,palm,fingers} of this.limbs){
-      joints.push(thigh,knee,ankle,arm,elbow,palm,fingers)
+    for(const {thigh,knee,ankle,arm,elbow,hand} of this.limbs){
+      joints.push(thigh,knee,ankle,arm,elbow,...hand.joints)
     }
     const height=this.hips.position.y
     this.fall={shift:this.hips.position.x,startZ:this.hips.position.z,jawZ:this.jaw.position.z,...fallSpace(t,world),height,low:clamp((4.68-height)/2.2),waist:this.spine.position.clone(),
@@ -321,14 +391,15 @@ export class TitanBody {
     for(const {panel,s} of this.panels){
       panel.rotation.set(s>0?.115:-.05,s>0?0:Math.PI,0)
     }
-    for(const {s,thigh,knee,ankle,arm,elbow,palm,fingers} of this.limbs){
+    for(const {s,thigh,knee,ankle,arm,elbow,palm,hand} of this.limbs){
       thigh.rotation.set(thighAngle-tilt,0,s*(s===t.hand?.14:.055),'XYZ')
       knee.rotation.x=shinAngle-thighAngle
       ankle.rotation.set(foot-shinAngle,0,0)
-      palm.rotation.set(0,0,0)
+      // Rest the curled pads against the street as the torso lands.
+      palm.rotation.set(drop*(.34+.28*(hand.span/(t.height/10)-1)),0,0)
       arm.rotation.set(-.12*width-.52*kneel*(1-drop),0,s*(s===t.hand?.51:.28))
       elbow.rotation.set(-.11-.48*(1-drop),0,0)
-      fingers.rotation.x=-.16
+      hand.curl(.12)
     }
     for(const {node,rotation,length} of joints){
       if(blend<1)node.quaternion.slerp(rotation,1-blend)
@@ -337,9 +408,8 @@ export class TitanBody {
     this.updateNeck()
   }
 
-  pose(t,pilot,time){
-    const h=t.height,p=t.pos,a=t.attack
-    if(t.boss)time*=.35
+  pose(t,pilot,now){
+    const h=t.height,p=t.pos,a=t.attack,time=t.boss?now*.35:now
     const root=this.root
     root.scale.setScalar(h*.1)
     root.position.copy(p)
@@ -383,7 +453,7 @@ export class TitanBody {
       panel.rotation.x=-.048-.17*drive-.35*Math.abs(Math.sin(phase-.23))*drive-(s>0?crouch*.93:0)
       panel.rotation.z=s*.109*bob*drive+.027*Math.sin(3*time)
     }
-    for(const {s,thigh,knee,ankle,arm,elbow,palm,fingers,elbowMark} of this.limbs){
+    for(const {s,thigh,knee,ankle,arm,elbow,palm,hand,elbowMark} of this.limbs){
       // A step starts at heel strike. During stance the ankle travels
       // backwards by the distance the root advances, then toes off and
       // swings forward. Solve the two bones to that ankle, not vice versa.
@@ -409,17 +479,26 @@ export class TitanBody {
         s*(.158+.109*run+drawBack*raise+stagger*.32+.22*low))
       elbow.rotation.set(-.22-.95*run-.77*drawBack-.1*stride,0,-s*.063)
       palm.rotation.set(-.109*s*Math.cos(phase-.44)*drive,-s*(1.03-.31*run)*(1-reach),0)
-      fingers.rotation.x=-.344-1.03*run+.069*breath
-      arm.scale.y=1
+      let curl=.31+.59*run-.03*breath,opposition=0
+      arm.scale.y=hand.wrist.scale.y=1
       if(elbowMark?.cut){
-        arm.rotation.set(.07+.05*bob,0,s*.15)
-        elbow.rotation.x=-.06
-        fingers.rotation.x=-.12
-      }else if(grab&&s===t.hand){
-        // Bend the elbow out from the ribcage. A sweep follows through
-        // across the lane after the palm has passed the committed point.
+        // Ease into the damaged pose so the elbow cannot snap backwards
+        // through the pilot on the first frame after the cut.
+        const limp=smooth((now-elbowMark.cutAt)/.32)
+        arm.rotation.x=lerp(arm.rotation.x,.07+.05*bob,limp)
+        arm.rotation.z=lerp(arm.rotation.z,s*.15,limp)
+        elbow.rotation.x=lerp(elbow.rotation.x,-.06,limp)
+        curl=lerp(curl,.09,limp)
+      }else if(grab&&!sweep&&s===t.hand){
+        // Lead with an open palm and leave space for the turning pilot.
+        hand.pickup(root.worldToLocal(aim.copy(a.aim)))
+        hand.reach(this.spine.worldToLocal(root.localToWorld(aim)),{weight:reach,pitch:.54*low})
+        opposition=reach
+        curl=lerp(curl,.87*smooth(release*3),reach)
+      }else if(sweep&&s===t.hand){
+        // Follow through across the lane after passing the aim point.
         const target=this.spine.worldToLocal(aim.copy(a.aim)).sub(arm.position)
-        if(sweep)target.x-=s*1.62*smooth(release*3)
+        target.x-=s*1.62*smooth(release*3)
         const length=target.length(),d=clamp(length,.32,3.72)
         target.normalize()
         const along=(d*d+1.75**2-1.97**2)/(2*d)
@@ -432,8 +511,10 @@ export class TitanBody {
         rotation.invert().multiply(this.foreRotation.setFromUnitVectors(down,lower))
         elbow.quaternion.slerp(rotation,reach)
         arm.scale.y=lerp(1,clamp(length/3.72,1,1.42),reach)
-        fingers.rotation.x=lerp(fingers.rotation.x,-.106-1.21*smooth((a.age-a.windup+.048)/.125),reach)
+        hand.wrist.scale.y=1/arm.scale.y
+        curl=lerp(curl,.03+.88*smooth((a.age-a.windup+.048)/.125),reach)
       }
+      hand.curl(curl,opposition)
     }
     this.updateNeck()
     if(this.joints.length){

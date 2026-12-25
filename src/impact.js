@@ -102,14 +102,18 @@ export class Impact {
     this.sheets=trails(scene,SHEETS,false)
     this.sparks=trails(scene,32,true)
   }
-  start(cut,drops){
-    for(const mesh of [this.sheets,this.sparks])mesh.material.uniforms.origin.value.copy(cut.point)
+  startSheets(point,drops){
+    this.sheets.material.uniforms.origin.value.copy(point)
     const fan=this.sheets.geometry.attributes.launch
     for(let i=0;i<fan.count;i++){
       const {velocity:v,radius}=drops[i]
       fan.setXYZW(i,v.x,v.y,v.z,radius*3.1)
     }
     fan.needsUpdate=true
+  }
+  start(cut,drops){
+    this.startSheets(cut.point,drops)
+    this.sparks.material.uniforms.origin.value.copy(cut.point)
     const rng=random(3481+cut.style),streaks=this.sparks.geometry.attributes.launch
     const along=cutAcross(cut.direction,cut.style,v()),cross=v().crossVectors(along,cut.direction)
     const velocity=v()
@@ -121,10 +125,9 @@ export class Impact {
     }
     streaks.needsUpdate=true
   }
-  update(cut,motion){
-    const age=cut?.point?cut.hitAge:Infinity
+  update(age,sparks){
     this.sheets.visible=age>0&&age<.4
-    this.sparks.visible=motion&&age<.28
+    this.sparks.visible=sparks&&age>=0&&age<.28
     this.sheets.material.uniforms.age.value=this.sparks.material.uniforms.age.value=age
   }
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {clamp,random,v} from './math.js'
 import {dataMap,noiseField} from './relief.js'
 import {sun} from './lighting.js'
+import {waterways} from './bellwater.js'
 
 const channelWidth=2.9,channelLength=32
 
@@ -13,7 +14,7 @@ export function pools(heights){
     list.push({x:4.82*s,z:i*44,w:channelWidth,d:channelLength})
   }
   if(heights)list.push({x:89.5,z:-19,w:34,d:34,round:true})
-  return list
+  return list.concat(waterways)
 }
 
 // Pack a periodic Voronoi caustic network alongside two displacement fields.

@@ -1,23 +1,27 @@
 import * as T from 'three'
 import {random,v} from './math.js'
-import {LIMIT,spawn,gate} from './world.js'
+import {LIMIT,NORTH,spawn,gate} from './world.js'
+import {buildBellwater} from './bellwater.js'
 import {surfaces} from './surfaces.js'
 import {streetOcclusion} from './relief.js'
 import {bloom,lit} from './lighting.js'
+
+const roadNorth=NORTH-14
 
 // Batch the static skyline by surface. Vertices are only shared within a
 // polygon, so even the untextured pieces keep their faceted, hard edges.
 class CityMesh {
   batches={}
   face(points,tint,mat='plain',u=1,w=1,shade=1) {
-    // Split only the dense trim and foliage batches. Their distant or
-    // off-camera sections can then be rejected by the view frustum.
-    let bucket=mat
+    // Separate the skylines for frustum culling. Split dense trim and
+    // foliage further, keeping the paving in a single light map.
+    let bucket=this.outer&&mat!=='road'?'north/'+mat:mat
     if(mat==='plain'||mat==='leaf'){
       const [x,,z]=points[0]
-      bucket+=Math.max(Math.abs(x),Math.abs(z))>256?'/wall':'/'+Math.floor(x/128)+'/'+Math.floor(z/128)
+      if(!this.outer&&Math.max(Math.abs(x),Math.abs(z))>256)bucket+='/wall'
+      else bucket+='/'+Math.floor(x/128)+'/'+Math.floor(z/128)
     }
-    const batch=this.batches[bucket]??={key:mat,pos:[],color:[],uv:[],index:[]}
+    const batch=this.batches[bucket]??={key:mat,outer:this.outer,pos:[],color:[],uv:[],index:[]}
     const {pos,color,uv,index}=batch, n=pos.length/3
     const c=new T.Color(tint)
     for(let i=0;i<points.length;i++) {
@@ -66,10 +70,10 @@ class CityMesh {
       let material=materials[key]
       if(key==='road'){
         const uv=[]
-        for(let j=0;j<attrs.pos.length;j+=3)uv.push(.5+attrs.pos[j]/568,.5+attrs.pos[j+2]/568)
+        for(let j=0;j<attrs.pos.length;j+=3)uv.push(.5+attrs.pos[j]/568,(attrs.pos[j+2]-roadNorth)/(284-roadNorth))
         geometry.setAttribute('uv1',new T.Float32BufferAttribute(uv,2))
         material=lit(material.clone(),'masonry')
-        material.aoMap=streetOcclusion(world)
+        material.aoMap=streetOcclusion(world,roadNorth)
       }
       const mesh=new T.Mesh(geometry,material)
       if(key!=='lamp'){
@@ -80,7 +84,7 @@ class CityMesh {
         }
         mesh.userData.materials={fast:fallback.get(key),full:material}
       }
-      mesh.userData.reflect=key.startsWith('bay')||key==='tiles'||key==='dial'||key==='cupola'
+      mesh.userData.reflect=key.startsWith('bay')||key==='tiles'||key==='dial'||key==='cupola'||(attrs.outer&&key==='stone')
       mesh.castShadow=key!=='road'&&key!=='lamp'
       mesh.receiveShadow=true
       scene.add(mesh)
@@ -225,7 +229,8 @@ export function buildCity(scene,world,heights=false) {
     }
   }
 
-  m.plane(0,-.035,0,566,566,0xdaa984,'road',94,94)
+  const depth=282-roadNorth
+  m.plane(0,-.035,(LIMIT+NORTH)/2,566,depth,0xdaa984,'road',94,depth/6)
   for(let i=-6;i<=5;i++) for(let j=-5;j<=5;j++){
     const x=(Math.abs(i+.5)*43+3.5)*Math.sign(i+.5), z=j*44
     const dx=16.5, dz=17
@@ -385,39 +390,43 @@ export function buildCity(scene,world,heights=false) {
     world.add(0,z-.65,15,.31,crown,0,0,13.5)
     m.box(0,15.4,z-.63,15,.26,.31,dark)
     m.face([[-4,26,z+.2],[0,22,z+.2],[4,26,z+.2],[0,30,z+.2]],0xffffff,'dial')
-    // A road continues into the foothills, beyond the playable boundary.
-    m.plane(0,-.11,exit-102,620,204,0x92ac62)
-    m.plane(0,-.02,exit-76,14,154,0xe5ba83,'road',3,24)
-    for(let i=-5;i<=5;i++)m.cone(i*39,-1,exit-156-22*Math.cos(i),77,32+17*Math.sin(7*i),0x618f7e,10)
-    for(const s of [-1,1])for(let i=0;i<9;i++)tree(s*(10+i%3),exit-7-i*10,9+4*Math.sin(i*3),true)
   }
-  for(let side=0;side<4;side++){
-    const s=side<2?1:-1
+
+  // Keep the north gate in the dividing wall. Extend the side walls
+  // from its far face to the new northern rampart.
+  function wall(side,edge=LIMIT,center=0,length=560){
+    const s=side<2?1:-1,arch=side===2&&edge===LIMIT
     const block=(a,y,b,w,h,d,t,mat='plain',tile=0)=>side%2?
-      m.box(s*b,y,a,d,h,w,t,mat,tile):m.box(a,y,s*b,w,h,d,t,mat,tile)
-    if(side===2)northGate()
+      m.box(s*b,y,center+a,d,h,w,t,mat,tile):m.box(a,y,s*b,w,h,d,t,mat,tile)
+    if(arch)northGate()
     else{
-      if(side%2)world.add(s*(LIMIT+5),0,10,560,46)
-      else world.add(0,s*(LIMIT+5),560,10,46)
-      block(0,23,LIMIT+5,558,46,10,0xe2ccb2,'stone',10)
-      block(0,8,LIMIT+4,558,1.1,12,0xbea486)
+      if(side%2)world.add(s*(edge+5),center,10,length,46)
+      else world.add(0,s*(edge+5),length,10,46)
+      block(0,23,edge+5,length,46,10,0xe2ccb2,'stone',10)
+      block(0,8,edge+4,length,1.1,12,0xbea486)
     }
-    for(const h of [35,44,46])block(0,h,LIMIT+4,558,1.1,12,0xbea486)
-    for(let i=-54;i<=54;i++) block(i*5,47.4,LIMIT+1,2.85,2.8,2.2,0xe4c7a3)
-    for(let i=-8;i<=8;i++){
-      if(side===2&&i===0)continue
+    for(const h of [35,44,46])block(0,h,edge+4,length,1.1,12,0xbea486)
+    for(let a=10-length/2;a<=length/2-10;a+=5)block(a,47.4,edge+1,2.85,2.8,2.2,0xe4c7a3)
+    const count=Math.floor((length/2-10)/33)
+    for(let i=-count;i<=count;i++){
+      if(arch&&i===0)continue
       const a=i*33
-      if(side%2)world.add(s*LIMIT,a,8,5.7,47)
-      else world.add(a,s*LIMIT,5.7,8,47)
-      block(a,23,LIMIT,5.7,46,8,0xe7cbad,'stone',7)
-      block(a,46,LIMIT,7,2,9,0xbc997d)
+      if(side%2)world.add(s*edge,center+a,8,5.7,47)
+      else world.add(a,s*edge,5.7,8,47)
+      block(a,23,edge,5.7,46,8,0xe7cbad,'stone',7)
+      block(a,46,edge,7,2,9,0xbc997d)
       if(i%2===0){
-        const x=side%2?s*LIMIT:a,z=side%2?a:s*LIMIT
+        const x=side%2?s*edge:a,z=side%2?center+a:s*edge
         tower(x,z,52)
         m.sides(x,z,8.23,8.23,21,35,0xffffff,'banner')
       }
     }
   }
+  for(let i=0;i<4;i++)wall(i)
+  m.outer=true
+  wall(2,-NORTH)
+  for(const side of [1,3])wall(side,LIMIT,(gate.exit+NORTH)/2,gate.exit-NORTH)
+  buildBellwater(m,world,{house,tower,tree,pole,lanterns})
   // Physics-only route replays use the same deterministic layout without a GPU.
   if(!scene)return
   m.finish(scene,world)

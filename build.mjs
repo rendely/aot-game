@@ -3,7 +3,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 
 const read = file => readFile(file, 'utf8')
+// Keep direct file:// launches offline. Decode the two banks only after play.
+const audio = async name => JSON.stringify((await readFile('src/audio/'+name+'.mp3')).toString('base64'))
 const output = await build({
+  define: {UPDRAFT_EFFECTS:await audio('effects'), UPDRAFT_SCORE:await audio('pursuit')},
   entryPoints: ['src/main.js'], bundle: true, write: false,
   format: 'iife', target: ['safari16', 'chrome105', 'firefox110'],
   minify: true, legalComments: 'inline'
